@@ -282,3 +282,25 @@ def test_site_url_override(monkeypatch):
     monkeypatch.delenv("SITE_URL")
     monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
     assert notify.item_url({"id": "abc"}) is None
+
+
+def test_bundle_only_price_does_not_trigger_alert():
+    items = [
+        item("c1", "｛AMD R5 5600X MPK｝(含風扇)【6核/12緒】3.7G(↑4.6G)代理商三年保~搭機價~", 3990,
+             category="處理器 CPU", group="AMD AM4 腳位"),
+        item("c2", "｛AMD R5 5600X MPK｝(含風扇)【6核/12緒】3.7G(↑4.6G)代理商三年保", 4890,
+             category="處理器 CPU", group="AMD AM4 腳位"),
+    ]
+    w = notify.Watch(rule=notify.Rule.from_dict({"match": "5600X"}), target=4000)
+    assert notify.find_alerts([w], items, {}, NOW) == []
+    w = notify.Watch(rule=notify.Rule.from_dict({"match": "5600X", "include_bundle": True}), target=4000)
+    assert [a.item["id"] for a in notify.find_alerts([w], items, {}, NOW)] == ["c1"]
+
+
+def test_watchlist_accepts_include_bundle(tmp_path):
+    p = tmp_path / "w.yml"
+    p.write_text("- match: '5600X'\n  include_bundle: true\n  target: 4000\n", encoding="utf-8")
+    assert notify.load_watchlist(p)[0].rule.include_bundle is True
+    p.write_text("- match: '5600X'\n  include_bundle: 1\n  target: 4000\n", encoding="utf-8")
+    with pytest.raises(notify.ConfigError, match="include_bundle"):
+        notify.load_watchlist(p)

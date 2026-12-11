@@ -48,3 +48,80 @@ def test_id_rule():
 def test_missing_group_is_empty_string():
     r = Rule.from_dict({"match": "x", "group": "^$"})
     assert r.matches({"id": "z", "name": "x", "category": "c", "group": None, "price": 1})
+
+
+# -- bundle-only prices (review on #4) ------------------------------------------
+# Names copied from tests/fixtures/coolpc_trimmed.html (live page, 2026-12).
+
+from pathlib import Path  # noqa: E402
+
+from scraper.match import is_bundle_price  # noqa: E402
+from scraper.sources import coolpc  # noqa: E402
+
+FIXTURE = Path(__file__).parent / "fixtures" / "coolpc_trimmed.html"
+
+
+@pytest.fixture(scope="module")
+def page_items() -> list[dict]:
+    r = coolpc.parse_bytes(FIXTURE.read_bytes())
+    return [{"id": i.id, "name": i.name, "category": i.category, "group": i.group, "price": i.price}
+            for i in r.items]
+
+
+@pytest.mark.parametrize("name", [
+    "｛AMD R5 5600X MPK｝(含風扇)【6核/12緒】3.7G(↑4.6G)代理商三年保~搭機價~",
+    "｛AMD R5 8400F盒｝【6核/12緒】4.2G(↑4.7G)65W【任搭主機板】",
+    "威剛 單條16GB DDR5-4000/CL32｛AD5U400016G-S｝~組裝價~",
+    "美光 Micron Crucial｛BX500 1TB｝/2.5吋/讀540/寫500/TLC【三年保】限組裝~",
+    "三星 Samsung｛9100 PRO 1TB｝含散熱片/PCIe 5.0 x4/讀14700/寫13300/TLC【五年保】~限整機~",
+    "｛金士頓 SKC600 1024G｝/2.5吋/讀550/寫520/SMI/3D TLC【五年保】~搭機價~",
+    # seen on the live page but not in the trimmed fixture
+    "技嘉 B650M GAMING WIFI 限搭",
+    "微星 RTX 5060 VENTUS 2X OC 8G 限搭機",
+    "某品牌 ８ＧＢ ＤＤＲ４ ～組裝價～",   # fullwidth, NFKC
+])
+def test_bundle_price_names(name):
+    assert is_bundle_price(name)
+
+
+@pytest.mark.parametrize("name", [
+    "｛AMD R5 5600X MPK｝(含風扇)【6核/12緒】3.7G(↑4.6G)代理商三年保",
+    "｛AMD R5 8400F盒｝【6核/12緒】4.2G(↑4.7G)65W",
+    "海盜船 VENGEANCE 32G(16G*2)DDR5-6000/CL36 灰",
+    "華碩 TUF GAMING 機殼 (搭配電源)",
+    "",
+    None,
+])
+def test_not_bundle_price(name):
+    assert not is_bundle_price(name)
+
+
+def test_fixture_has_bundle_and_regular_price_for_same_cpu(page_items):
+    r5 = Rule.from_dict({"match": r"R5 5600X", "category": "處理器"})
+    assert [i["price"] for i in r5.find(page_items)] == [4890]   # 3990 ~搭機價~ skipped
+    assert [i["price"] for i in Rule.from_dict(
+        {"match": r"R5 5600X", "category": "處理器", "include_bundle": True}).find(page_items)] == [3990, 4890]
+
+    r8 = Rule.from_dict({"match": r"8400F", "category": "處理器"})
+    assert [i["price"] for i in r8.find(page_items)] == [4950]   # 4450【任搭主機板】skipped
+
+
+def test_bundle_skipped_across_categories(page_items):
+    pat = r"SKC600 1024G|BX500 1TB|9100 PRO 1TB|AD5U400016G"
+    plain = Rule.from_dict({"match": pat}).find(page_items)
+    assert plain and not any(is_bundle_price(i["name"]) for i in plain)
+    both = Rule.from_dict({"match": pat, "include_bundle": True}).find(page_items)
+    assert sorted(i["price"] for i in both if is_bundle_price(i["name"])) == [4500, 5499, 7550, 10499]
+    assert len(both) == len(plain) + 4
+
+
+def test_id_rule_keeps_bundle_item(page_items):
+    bundle = next(i for i in page_items if "5600X" in i["name"] and i["price"] == 3990)
+    assert Rule.from_dict({"id": bundle["id"]}).find(page_items) == [bundle]
+
+
+def test_include_bundle_validation_and_key():
+    with pytest.raises(RuleError, match="include_bundle"):
+        Rule.from_dict({"match": "x", "include_bundle": "yes"})
+    assert Rule.from_dict({"match": "x", "include_bundle": True}).key == "match:x|include_bundle"
+    assert Rule.from_dict({"match": "x", "include_bundle": False}).key == "match:x"

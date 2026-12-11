@@ -8,6 +8,11 @@ A rule picks items from ``latest.json`` by exactly one of:
 optionally narrowed by ``category`` / ``group`` regexes. All regexes are
 case-insensitive and run against NFKC-normalized text, so fullwidth
 ``｛ＤＤＲ５＊２｝`` matches ``{DDR5*2}``.
+
+``match`` rules skip bundle-only prices (``~搭機價~``, ``~組裝價~``, ``限搭``,
+``【任搭主機板】`` …): those are only sold together with a full build, so they
+are not a real "lowest price" for a single part. Set ``include_bundle: true``
+on a rule to keep them. An ``id`` rule always picks its own item.
 """
 
 from __future__ import annotations
@@ -19,6 +24,17 @@ from dataclasses import dataclass
 
 class RuleError(ValueError):
     pass
+
+
+# Coolpc marks prices that only apply when buying a whole build / together with
+# another part. Seen on the live page (2026-12): 限搭, 限搭機, ~組裝價~, 搭機價,
+# 限組裝, ~限整機~, 【任搭主機板】.
+BUNDLE_RE = re.compile(r"搭機|組裝價|限組裝|限整機|任搭|搭購|限搭")
+
+
+def is_bundle_price(name: str | None) -> bool:
+    """True when the item name says the price needs a bundle / full build."""
+    return bool(BUNDLE_RE.search(nfkc(name)))
 
 
 def nfkc(s: str | None) -> str:
@@ -42,6 +58,7 @@ class Rule:
     match: re.Pattern | None = None
     category: re.Pattern | None = None
     group: re.Pattern | None = None
+    include_bundle: bool = False
 
     @classmethod
     def from_dict(cls, d: dict, where: str = "rule") -> "Rule":
@@ -50,11 +67,15 @@ class Rule:
         has_id, has_match = d.get("id") is not None, d.get("match") is not None
         if has_id == has_match:
             raise RuleError(f"{where}: id 與 match 要擇一填寫")
+        include_bundle = d.get("include_bundle", False)
+        if not isinstance(include_bundle, bool):
+            raise RuleError(f"{where}: include_bundle 只能填 true 或 false")
         return cls(
             id=str(d["id"]) if has_id else None,
             match=_compile(d.get("match"), "match", where),
             category=_compile(d.get("category"), "category", where),
             group=_compile(d.get("group"), "group", where),
+            include_bundle=include_bundle,
         )
 
     @property
@@ -66,13 +87,18 @@ class Rule:
             parts.append(f"category:{self.category.pattern}")
         if self.group:
             parts.append(f"group:{self.group.pattern}")
+        if self.include_bundle:
+            parts.append("include_bundle")
         return "|".join(parts)
 
     def matches(self, item: dict) -> bool:
         if self.id is not None and item.get("id") != self.id:
             return False
-        if self.match is not None and not self.match.search(nfkc(item.get("name"))):
-            return False
+        if self.match is not None:
+            if not self.match.search(nfkc(item.get("name"))):
+                return False
+            if not self.include_bundle and is_bundle_price(item.get("name")):
+                return False
         if self.category is not None and not self.category.search(nfkc(item.get("category"))):
             return False
         if self.group is not None and not self.group.search(nfkc(item.get("group"))):

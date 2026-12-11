@@ -7,6 +7,8 @@
 - `config/watchlist.yml`：降價清單，每筆 `id` 或 `match`（正規式比對品名），可加 `category`／`group` 正規式限定範圍，
   `target` 目標價、`note` 備註；內建 DDR5 16G×2、RTX 5070 Ti、NVMe 2TB 三筆範例。
 - `scraper/match.py`：品項選擇規則（NFKC、不分大小寫、取最低價），之後配單估價也會用。
+  - `match` 規則預設排除「限搭／限搭機／搭機價／組裝價／限組裝／限整機／任搭」這類搭整機才有的價格，避免把它當成最低價；
+    規則加 `include_bundle: true` 可改回納入。`id` 規則不受影響。
 - `python -m scraper.notify`：讀 `data/latest.json`，每條規則取「現價 ≤ target 且不是 suspect」中最便宜的一筆通知；
   同品項 24 小時內不重複（`data/alert_state.json`，保留 7 天）。
   - GitHub Issue（預設）：每筆一個 Issue，label `price-alert`，標題含品名與價格，內文附走勢頁連結與同條件其他品項。
@@ -14,7 +16,7 @@
   - 各管道獨立、失敗互不影響、缺 secrets 自動略過；至少一個管道送達才記錄狀態，全部失敗下次會重試。
 - `scrape.yml` 在資料更新後執行通知（`continue-on-error`，通知出錯不會擋住資料 commit）；通知狀態有變也會 commit。
 - `docs/NOTIFY.md`：LINE 官方帳號 + Messaging API 設定步驟（繁中）。
-- 測試：規則比對、watchlist 驗證、目標價邊界、suspect 排除、24h 去重、兩管道互不影響、LINE 429、LINE 合併成一則與長度上限、缺 secrets 略過、CLI。
+- 測試：規則比對、搭機價排除（用 fixture 真實品名）、watchlist 驗證、目標價邊界、suspect 排除、24h 去重、兩管道互不影響、LINE 429、LINE 合併成一則與長度上限、缺 secrets 略過、CLI。
 
 ### Changed
 - `pages.yml` 部署時排除 `data/alert_state.json`。
