@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>零件價格追蹤</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>原價屋零件價格追蹤</h1>
+  <nav>
+    <a href="index.html" aria-current="page">價格</a>
+  </nav>
+</header>
+<main>
+  <div class="controls">
+    <input id="q" type="search" placeholder="搜尋品名，例：DDR5 32G、5070 Ti" autocomplete="off" enterkeyhint="search">
+    <select id="cat" aria-label="分類"><option value="">全部分類</option></select>
+    <select id="sort" aria-label="排序">
+      <option value="page">原價屋順序</option>
+      <option value="priceAsc">價格：低 → 高</option>
+      <option value="priceDesc">價格：高 → 低</option>
+      <option value="recent">最近變動</option>
+    </select>
+  </div>
+  <p id="status" class="status" hidden></p>
+  <p id="count" class="count"></p>
+  <ul id="list" class="list"></ul>
+  <button id="more" class="more" type="button" hidden>顯示更多</button>
+</main>
+<footer><span id="updated"></span> · 資料來源：原價屋 coolpc.com.tw</footer>
+<script src="lib.js"></script>
+<script src="common.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

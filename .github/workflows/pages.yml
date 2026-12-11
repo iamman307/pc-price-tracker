@@ -1,0 +1,52 @@
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  # scrape 用 GITHUB_TOKEN 推的 commit 不會觸發 push 事件，所以接在 scrape 後面跑
+  workflow_run:
+    workflows: [scrape]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main   # workflow_run 要拿到 scrape 剛 commit 的最新 data/
+
+      - name: Assemble site/ + data/
+        run: |
+          mkdir -p _site/data
+          cp -R site/. _site/
+          if [ -d data ]; then cp -R data/. _site/data/; fi
+          rm -f _site/data/README.md
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
