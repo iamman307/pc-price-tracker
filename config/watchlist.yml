@@ -17,18 +17,20 @@
 # category／group 是「部分比對」：例如 category: '電源' 會同時符合「電源供應器」和「CASE 機殼(+電源)」，
 # 只要電供請寫 category: '電源供應器'。
 
-- note: DDR5 16G×2 套條
-  category: '記憶體'
-  match: 'DDR5.*16GB?\s*[*x×]\s*2|16GB?\s*[*x×]\s*2.*DDR5'
-  target: 13000
-
-- note: RTX 5070 Ti
-  category: '顯示卡'
-  match: 'RTX\s*5070\s*Ti'
-  target: 26000
-
-- note: NVMe 2TB
-  category: '固態硬碟'
-  group: 'M\.2'
-  match: '2TB'
-  target: 7000
+# 目前不追蹤任何目標價（只看網站趨勢）。要啟用通知時，取消下面範例的註解並改成自己的目標價。
+#
+# - note: DDR5 16G×2 套條
+#   category: '記憶體'
+#   match: 'DDR5.*16GB?\s*[*x×]\s*2|16GB?\s*[*x×]\s*2.*DDR5'
+#   target: 13000
+#
+# - note: RTX 5070 Ti
+#   category: '顯示卡'
+#   match: 'RTX\s*5070\s*Ti'
+#   target: 26000
+#
+# - note: NVMe 2TB
+#   category: '固態硬碟'
+#   group: 'M\.2'
+#   match: '2TB'
+#   target: 7000

@@ -90,6 +90,17 @@ def channels(session, gh=True, line=True):
 
 def test_default_watchlist_is_valid():
     wl = notify.load_watchlist(ROOT / "config" / "watchlist.yml")
+    assert all(w.target > 0 for w in wl)
+
+
+def test_watchlist_commented_examples_are_valid(tmp_path):
+    """The commented-out examples must stay valid once the user uncomments them."""
+    lines = (ROOT / "config" / "watchlist.yml").read_text(encoding="utf-8").splitlines()
+    start = next(i for i, l in enumerate(lines) if l.startswith("# - note:"))
+    ex = [l[2:] if l.startswith("# ") else "" for l in lines[start:]]
+    p = tmp_path / "wl.yml"
+    p.write_text("\n".join(ex) + "\n", encoding="utf-8")
+    wl = notify.load_watchlist(p)
     assert len(wl) >= 2
     assert all(w.target > 0 for w in wl)
 

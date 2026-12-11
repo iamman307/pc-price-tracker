@@ -2,6 +2,10 @@
 
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本採 [SemVer](https://semver.org/lang/zh-TW/)。
 
+## [0.7.1] - 2026-12-12
+### Changed
+- `config/watchlist.yml`：範例規則改為註解，預設不設任何目標價通知（只看網站趨勢）。測試改為驗證註解範例取消註解後仍然有效。
+
 ## [0.7.0] - 2026-12-12
 ### Added
 - PWA：網站可以「加到主畫面」並以獨立視窗開啟。
