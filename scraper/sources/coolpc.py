@@ -16,7 +16,8 @@ Tags are uppercase and <OPTION> is not always closed, so we use the stdlib
 
 The ``<OPTION value>`` is a running row index within each SELECT (OPTGROUP
 and disabled rows consume numbers too), so it is NOT stable across days.
-Item ids are therefore derived from the normalized name, see ``make_id``.
+Item ids are therefore derived from the normalized name with promotional
+fragments removed, see ``id_key`` / ``make_id``.
 """
 
 from __future__ import annotations
@@ -60,7 +61,8 @@ class Item:
 class Category:
     index: int | None
     name: str
-    item_count: int = 0  # priced listings, incl. collapsed copies; equals the site's "共有商品 N 樣"
+    # priced listings incl. collapsed copies and $1 notices; equals the site's "共有商品 N 樣"
+    item_count: int = 0
 
 
 @dataclass
@@ -69,7 +71,9 @@ class ParseResult:
     items: list[Item]
     skipped_disabled: int = 0
     skipped_unparsed: list[str] = field(default_factory=list)
-    # normalized name -> number of priced listings with that name on the page
+    # "$1" announcement rows (活動公告、提醒…) that look like products; not items
+    notices: list[str] = field(default_factory=list)
+    # id_key(name) -> number of listings (excluding notices) sharing that key
     duplicate_names: dict[str, int] = field(default_factory=dict)
     # listings dropped because the same name+category+price was already seen
     collapsed: int = 0
@@ -85,9 +89,44 @@ def normalize_name(name: str) -> str:
     return _WS_RE.sub(" ", unicodedata.normalize("NFKC", name)).strip()
 
 
+# Listings priced at or below this are announcements, not products.
+NOTICE_MAX_PRICE = 10
+
+# Promotional fragments coolpc edits often (amounts, gifts). Removed from the
+# id key only; the display name keeps them. Applied after NFKC, so fullwidth
+# （）！～ are already ASCII.
+PROMO_PATTERNS: list[re.Pattern] = [
+    # 原價$1990！ / (原價$2490) / 原價5109
+    re.compile(r"\s*\(?\s*原價\s*\$?\s*\d[\d,]*\s*\)?\s*!?"),
+    # 現省$399 / 現省590！ / 省$3900
+    re.compile(r"\s*(?:現省\s*\$?|省\s*\$)\s*\d[\d,]*\s*!?"),
+    # ~送飲料提袋~ / ~加送玻璃杯~ / ~加送32G隨身碟 (at end) / ~限量再送延保
+    re.compile(r"\s*~\s*(?:限量|加|再)*送[^~]*(?:~|$)"),
+    # trailing "*送拉鍊收納包" / "*送 AX210NGW WI-FI6E 網卡"
+    re.compile(r"\s*\*\s*送[^/]*$"),
+    # (贈初心綠上蓋) / (限量贈煙雨軸 V2 軸罐)
+    re.compile(r"\s*\(\s*(?:限量)?贈[^()]*\)"),
+]
+
+
+def strip_promo(name: str) -> str:
+    for pat in PROMO_PATTERNS:
+        name = pat.sub("", name)
+    return name
+
+
+def id_key(name: str) -> str:
+    """Key the id is hashed from: normalized name without promo fragments."""
+    return normalize_name(strip_promo(normalize_name(name)))
+
+
+def _hash(key: str) -> str:
+    return hashlib.sha1(key.encode("utf-8")).hexdigest()[:10]
+
+
 def make_id(name: str) -> str:
-    """Stable id: first 10 hex chars of sha1(normalized name)."""
-    return hashlib.sha1(normalize_name(name).encode("utf-8")).hexdigest()[:10]
+    """Stable id: first 10 hex chars of sha1(id_key(name))."""
+    return _hash(id_key(name))
 
 
 def _to_int(s: str) -> int:
@@ -198,24 +237,24 @@ class _EvaluateParser(HTMLParser):
             self._index_buf.append(data)
 
 
-def _unique_id(norm: str, category: str, group: str | None, used: set[str]) -> str:
+def _unique_id(key: str, category: str, group: str | None, used: set[str]) -> str:
     """Id for an item, disambiguating names that occur more than once on the page.
 
     Same-category same-price copies are collapsed before this is called, so
     remaining duplicates are e.g. a new product and its 福利品出清 copy, or a
     same-category copy at a different price. The first occurrence in page
-    order gets ``make_id(name)``; later ones get ``make_id("name|category|group")``
+    order gets ``sha1(key)``; later ones get ``sha1("key|category|group")``
     so their id does not depend on how many copies precede them. If that
     still collides we append ``#2``, ``#3``...
     """
-    candidate = make_id(norm)
+    candidate = _hash(key)
     if candidate not in used:
         return candidate
-    qualified = f"{norm}|{normalize_name(category)}|{normalize_name(group or '')}"
-    candidate = make_id(qualified)
+    qualified = f"{key}|{normalize_name(category)}|{normalize_name(group or '')}"
+    candidate = _hash(qualified)
     n = 2
     while candidate in used:
-        candidate = make_id(f"{qualified}#{n}")
+        candidate = _hash(f"{qualified}#{n}")
         n += 1
     return candidate
 
@@ -242,9 +281,13 @@ def parse_html(html: str) -> ParseResult:
             # summary row "共有商品 N 樣…" and anything else without a price
             result.skipped_unparsed.append(row["text"])
             continue
-        norm = normalize_name(parsed["name"])
-        seen[norm] = seen.get(norm, 0) + 1
         by_name[row["category"]].item_count += 1
+        if parsed["price"] <= NOTICE_MAX_PRICE:
+            result.notices.append(parsed["name"])
+            continue
+
+        norm = id_key(parsed["name"])
+        seen[norm] = seen.get(norm, 0) + 1
 
         # The same product is often listed under several OPTGROUPs of one
         # category at the same price: keep only the first listing.

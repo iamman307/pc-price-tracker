@@ -37,6 +37,7 @@ def summarize(result: coolpc.ParseResult, samples: int = 10) -> str:
         f"品項數: {len(result.items)}（上架列數 {sum(c.item_count for c in result.categories)}）",
         f"排除 disabled 列: {result.skipped_disabled}",
         f"排除無價格列: {len(result.skipped_unparsed)}",
+        f"排除 ≤${coolpc.NOTICE_MAX_PRICE} 公告列: {len(result.notices)}",
         f"重複名稱: {len(result.duplicate_names)} 個名稱 / "
         f"{sum(result.duplicate_names.values())} 列",
         f"同分類同價重複列（已合併）: {result.collapsed}",
