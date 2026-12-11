@@ -404,9 +404,13 @@ def send_test_ntfy(session, env=None) -> int:
     env = os.environ if env is None else env
     ch = NtfyPush(session, env.get("NTFY_TOPIC"), env.get("NTFY_SERVER"))
     if not ch.available():
-        print("缺少 NTFY_TOPIC：請先設定環境變數，例如\n"
-              "  NTFY_TOPIC=你的主題名稱 python -m scraper.notify --test-ntfy\n"
-              "（主題名稱就是密碼，不要寫進檔案或 commit）", file=sys.stderr)
+        if env.get("GITHUB_ACTIONS"):
+            print("::error::請先設定 NTFY_TOPIC：repo「Settings」→「Secrets and variables」→「Actions」"
+                  "→「New repository secret」，Name 填 NTFY_TOPIC，Value 貼你的主題名稱，再重跑這個 workflow。")
+        else:
+            print("請先設定 NTFY_TOPIC。最簡單是在 GitHub 加 NTFY_TOPIC secret 後跑「Actions → ntfy-test」；\n"
+                  "在自己電腦測試則用：NTFY_TOPIC=你的主題名稱 python -m scraper.notify --test-ntfy\n"
+                  "（主題名稱就是密碼，不要寫進檔案或 commit）", file=sys.stderr)
         return 1
     body = {"topic": ch.topic, "title": "零件價格追蹤：測試通知",
             "message": "收到這則代表 ntfy 設定成功。之後有零件跌破目標價會在這裡通知你。",

@@ -24,12 +24,15 @@
   - 同一次執行合併成一則：標題「N 項零件降價」，每行一項（品名最多 40 字＋現價＋目標價），最多 10 行，其餘「…還有 M 項」；
     點通知開 Pages 網址；任何一項比前次價格跌 ≥ 20% 時 priority 4，否則 3。
   - 失敗（網路錯誤、非 2xx）只記 warning，不讓工作失敗；24 小時去重與其他管道共用 `data/alert_state.json`。
-  - `python -m scraper.notify --test-ntfy` 送一則測試通知（缺 `NTFY_TOPIC` 時印提示並 exit 1）。
+  - `python -m scraper.notify --test-ntfy` 送一則測試通知（缺 `NTFY_TOPIC` 時印「請先設定 NTFY_TOPIC」並 exit 1）。
+  - `.github/workflows/ntfy-test.yml`：只能手動觸發（`workflow_dispatch`）、`permissions: contents: read`，
+    在手機上按「Actions → ntfy-test → Run workflow」就能送測試通知，不用在電腦命令列打主題名稱。
   - `docs/NOTIFY.md` 新增「3. 設定 ntfy」與主題名稱的安全提醒。
 - 測試：`tests/js/sw.test.js`（路徑分類、cache key、版本清除、network-first 各種逾時／離線／錯誤、SWR、提示文字）、
   `tests/js/sw-worker.test.js`（在模擬的 service worker 環境實際跑 `sw.js` 的 install／activate／fetch）、
   `tests/test_pwa.py`（manifest 欄位與顏色、圖示存在與尺寸、apple-touch-icon 無透明、每頁 head 標籤與安裝說明、相對路徑、版本注入）、
-  `tests/test_notify_ntfy.py`（mock HTTP：JSON 結構、合併、截斷、優先度、缺 secret 略過、HTTP 失敗不拋例外、共用去重、`--test-ntfy`）。
+  `tests/test_notify_ntfy.py`（mock HTTP：JSON 結構、合併、截斷、優先度、缺 secret 略過、HTTP 失敗不拋例外、共用去重、`--test-ntfy`）、
+  `tests/test_workflows.py`（ntfy-test workflow 只有手動觸發、最小權限、帶入 secrets、執行 `--test-ntfy`）。
 
 ## [0.6.0] - 2026-12-11
 ### Added

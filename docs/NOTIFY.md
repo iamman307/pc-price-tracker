@@ -99,16 +99,18 @@ curl -X POST https://api.line.me/v2/bot/message/push \
 3. （選填）自架 ntfy 伺服器才需要再加 `NTFY_SERVER`，例如 `https://ntfy.example.com`；不設就用 `https://ntfy.sh`。
    iPhone 搭配自架伺服器時，伺服器要設定 `upstream-base-url` 才收得到即時通知（ntfy 官方文件有說明）；用 ntfy.sh 不需要。
 
-### 3-4 測試
-- 在自己電腦送一則測試通知（主題名稱只放在這一次的環境變數，不要寫進檔案）：
+### 3-4 測試（手機上就能做）
+1. GitHub repo →「Actions」→ 左側「ntfy-test」→「Run workflow」→ 再按綠色「Run workflow」。
+   用 GitHub App 或手機瀏覽器開 github.com 都可以按。
+2. 幾秒後手機收到「零件價格追蹤：測試通知」就代表設定正確，點通知會打開網站。
+3. 如果 job 失敗、log 出現「請先設定 NTFY_TOPIC」，代表 3-3 的 secret 還沒加或名稱打錯（要完全是 `NTFY_TOPIC`）。
+   其他失敗（例如 HTTP 錯誤）請確認 `NTFY_SERVER` 沒有設錯；用 ntfy.sh 的話不要設它。
 
-  ```sh
-  NTFY_TOPIC='你的主題名稱' python -m scraper.notify --test-ntfy
-  ```
+之後想看實際的降價通知，可以「Actions」→「scrape」→「Run workflow」手動跑一次。有符合條件的品項時會收到「N 項零件降價」；
+沒有的話可以暫時把某條規則的 `target` 調高來測，測完記得改回來。
 
-  手機收到「零件價格追蹤：測試通知」就代表設定正確。沒設 `NTFY_TOPIC` 時會印出提示並 exit 1。
-- 再到「Actions」→「scrape」→「Run workflow」手動跑一次。有符合條件的品項時會收到「N 項零件降價」；
-  沒有的話可以暫時把某條規則的 `target` 調高來測，測完記得改回來。
+> 備註：在自己電腦也能測（主題名稱只放在這一次的環境變數，不要寫進檔案）：
+> `NTFY_TOPIC='你的主題名稱' python -m scraper.notify --test-ntfy`。沒設 `NTFY_TOPIC` 時會印出提示並 exit 1。
 
 ### 通知長相
 - 標題：「N 項零件降價」；內容每行一項：品名（超過 40 字會截短）＋現價＋目標價，最多 10 行，其餘寫「…還有 M 項」。

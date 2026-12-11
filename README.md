@@ -38,9 +38,7 @@ mkdir -p /tmp/www && cp -R site/. /tmp/www/ && cp -R data /tmp/www/data && pytho
 編輯 `config/watchlist.yml`。預設開 GitHub Issue（label `price-alert`，GitHub 會寄 email），
 也可以加 LINE 或 ntfy 手機推播，設定步驟見 [`docs/NOTIFY.md`](docs/NOTIFY.md)。
 
-```sh
-NTFY_TOPIC='你的主題名稱' python -m scraper.notify --test-ntfy   # 送一則 ntfy 測試通知
-```
+ntfy 設好 `NTFY_TOPIC` secret 後，可以在「Actions → ntfy-test → Run workflow」送一則測試通知（手機上也能按）。
 
 ## 安裝成手機 App（PWA）
 
