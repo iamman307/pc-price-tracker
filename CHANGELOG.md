@@ -2,6 +2,30 @@
 
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本採 [SemVer](https://semver.org/lang/zh-TW/)。
 
+## [0.8.0] - 2026-12-12
+### Added
+- 「現在價位在歷史區間的位置」：打開網站就能看出現在算便宜還是偏貴，不用自己讀折線圖。
+  - `site/lib.js` 新增純函式 `PT.priceStanding(points, current, opts)`，回傳
+    `{status, pctCheaper, min, median, max, since, nSamples, spanDays, levels}`。
+    - **時間加權**：每個點的價格從它的時間點一直有效到下一個點（最後一點到現在）。商品 CSV 只記變動，
+      一個價位撐 3 週和撐 1 天份量不同；行情指數 `unit.csv` 也用同一套邏輯。中位數也是時間加權。
+    - `pctCheaper` = 過去「價格比現在高」的時間占比（0–100）；`status`：≥ 80 `low`（接近低點）、
+      ≤ 20 `high`（偏貴）、其餘 `mid`（價位中等）。
+    - 觀察未滿 14 天或不同價位少於 3 個 → `learning`（資料累積中），不給判斷、`pctCheaper` 為 `null`。
+    - 排除 `suspect` 標記與 `value <= 0`／空值的點，連同它們生效的那段時間一起不計。
+    - `opts.windowDays` 只看最近 N 天（預設全部歷史）；`opts.now` 指定現在時間（測試用）。
+    - 門檻集中在 `PT.STANDING`；另有 `PT.standingLabel`（圖示＋文字）、`PT.fmtNT`（`NT$` 千分位）、`PT.fmtYMD`。
+  - 行情頁（`market.html`／`market.js`）：DRAM、SSD、HDD、GPU、CPU 每個序列的現值旁加小標籤
+    `▼ 接近低點`／`◆ 價位中等`／`▲ 偏貴`／`⏳ 資料累積中（已 N 天）`，有判斷時再列「比過去 X% 的時間便宜」；
+    選中的序列在圖表上方顯示最低／中位／最高（`NT$`）與「歷史從 YYYY-MM-DD 開始記錄」。
+    資料累積中不顯示最低／最高。限制說明補上判斷方式。
+  - 商品頁（`item.html`／`item.js`）：現價下方加同樣的標籤與說明，註明「歷史從 YYYY-MM-DD 開始記錄」；
+    有判斷時價格圖加兩條淡色虛線（歷史最低、歷史中位），資料累積中不畫。latest.json 標成 `suspect` 的最後一筆變動不計入歷史。
+  - 標籤用圖示＋文字、不只靠顏色；淺色／深色模式各有對應色（`--ref-low`、`--ref-mid`）。
+- 測試：`tests/js/lib.test.js` 新增時間加權 vs 筆數、14 天與 3 個價位的邊界、`suspect`／`value <= 0` 排除、
+  現價高於歷史最高／低於歷史最低（0／100）、`windowDays`、空陣列與單點、45 天合成資料的標籤與百分比、
+  資料累積中不出現便宜／貴字樣、顯示的百分比不跨越門檻、`fmtNT`／`fmtYMD`。
+
 ## [0.7.1] - 2026-12-12
 ### Changed
 - `config/watchlist.yml`：範例規則改為註解，預設不設任何目標價通知（只看網站趨勢）。測試改為驗證註解範例取消註解後仍然有效。

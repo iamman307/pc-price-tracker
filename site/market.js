@@ -49,6 +49,13 @@
       PT.fmtPct(ch.pct) + (ch.partial ? "*" : ""));
   }
 
+  /** 小標籤：圖示＋文字（色盲友善，不只靠顏色） */
+  function standingBadge(lab) {
+    if (!lab) return null;
+    return el("span", { class: "standing " + lab.cls, title: lab.detail },
+      el("span", { class: "ic", "aria-hidden": "true" }, lab.icon), lab.text);
+  }
+
   function rowButton(text, onClick) {
     const b = el("button", { type: "button", class: "linkish" }, text);
     b.addEventListener("click", onClick);
@@ -90,12 +97,23 @@
 
   function unitSection(rows, meta, now) {
     const tabs = $("unit-tabs"), tbody = $("unit-table");
-    const byGroup = {};
+    const byGroup = {}, standings = {};
     for (const [id, m] of Object.entries(meta)) (byGroup[m.group] = byGroup[m.group] || []).push(id);
     const available = GROUPS.filter(([g]) => (byGroup[g] || []).length);
-    const showSeries = (id, tr) => {
+    const showSeries = (id, tr, lab) => {
       const m = meta[id];
       $("unit-title").textContent = `${m.label}（${m.stat === "min" ? "最低價" : "中位數"}，${m.unit}）`;
+      const box = $("unit-standing");
+      if (lab) {
+        const since = standings[id] && standings[id].since;
+        box.replaceChildren(standingBadge(lab), " ",
+          lab.detail,
+          since != null ? `。歷史從 ${PT.fmtYMD(since)} 開始記錄` : "");
+        box.hidden = false;
+      } else {
+        box.replaceChildren();
+        box.hidden = true;
+      }
       draw("unit-chart", PT.pointsOf(rows, "series", id, "value"), { label: m.label, unit: m.unit, stepped: true });
       setSelected(tbody, tr);
     };
@@ -107,18 +125,25 @@
         const pts = PT.pointsOf(rows, "series", id, "value");
         const last = pts[pts.length - 1];
         const lastRow = rows.filter((r) => r.series === id).pop();
-        return { id, pts, live: last && last.v != null, n: lastRow ? lastRow.n : 0 };
+        const live = !!(last && last.v != null);
+        // 現值在自己歷史中的位置（時間加權）；已無在架的序列不判斷
+        const st = live ? PT.priceStanding(pts, last.v, { now }) : null;
+        standings[id] = st;
+        return { id, pts, live, n: lastRow ? lastRow.n : 0, lab: PT.standingLabel(st, meta[id].unit) };
       }).sort((a, b) => (b.live - a.live) || meta[a.id].label.localeCompare(meta[b.id].label, "zh-Hant", { numeric: true }));
       const trs = list.map((s) => {
         const tr = el("tr", s.live ? null : { class: "gone" },
-          el("td", null, rowButton(meta[s.id].label, () => showSeries(s.id, tr))),
-          el("td", { class: "num" }, s.live ? PT.fmtUnit(s.pts[s.pts.length - 1].v, meta[s.id].unit) : "已無在架"),
+          el("td", null, rowButton(meta[s.id].label, () => showSeries(s.id, tr, s.lab))),
+          el("td", { class: "num" },
+            s.live ? PT.fmtUnit(s.pts[s.pts.length - 1].v, meta[s.id].unit) : "已無在架",
+            s.lab ? el("br") : null, standingBadge(s.lab),
+            s.lab && s.lab.pct ? el("span", { class: "standing-pct" }, s.lab.pct) : null),
           pctCell(PT.changeOver(s.pts, now, 30)),
           el("td", { class: "num" }, s.n ? String(s.n) : "—"));
-        return { id: s.id, tr };
+        return { id: s.id, tr, lab: s.lab };
       });
       tbody.replaceChildren(...trs.map((x) => x.tr));
-      if (trs.length) showSeries(trs[0].id, trs[0].tr);
+      if (trs.length) showSeries(trs[0].id, trs[0].tr, trs[0].lab);
     };
     const btns = available.map(([g, label]) => {
       const b = el("button", { type: "button", role: "tab", class: "tab" }, label);

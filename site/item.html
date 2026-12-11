@@ -30,13 +30,14 @@
     <p class="title" id="name"></p>
     <p class="sub" id="cat"></p>
     <div class="stats">
-      <div class="stat"><div class="k">現價</div><div class="v" id="now"></div><div class="s" id="nowSub"></div></div>
+      <div class="stat"><div class="k">現價</div><div class="v" id="now"></div><div id="standing"></div><div class="s" id="nowSub"></div></div>
       <div class="stat"><div class="k">歷史最低</div><div class="v down" id="min"></div><div class="s" id="minAt"></div></div>
       <div class="stat"><div class="k">歷史最高</div><div class="v up" id="max"></div><div class="s" id="maxAt"></div></div>
       <div class="stat"><div class="k" id="chgLabel">30 日漲跌</div><div class="v" id="chg"></div><div class="s" id="chgSub"></div></div>
     </div>
+    <p id="standingDetail" class="standing-detail" hidden></p>
     <div id="chart"></div>
-    <p class="note">只記錄價格變動；歷史從本專案開始抓取當天起算。</p>
+    <p class="note"><span id="since"></span>只記錄價格變動；歷史從本專案開始抓取當天起算。</p>
     <h2 class="sub">價格變動紀錄</h2>
     <table>
       <thead><tr><th>時間</th><th class="num">價格</th><th class="num">變動</th></tr></thead>

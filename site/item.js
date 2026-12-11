@@ -8,7 +8,13 @@
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   }
 
-  function drawChart(series, st, nowMs) {
+  /** 小標籤：圖示＋文字（色盲友善，不只靠顏色） */
+  function standingBadge(lab) {
+    return el("span", { class: "standing " + lab.cls, title: lab.detail },
+      el("span", { class: "ic", "aria-hidden": "true" }, lab.icon), lab.text);
+  }
+
+  function drawChart(series, st, nowMs, standing) {
     const box = $("chart");
     if (typeof uPlot === "undefined") {
       box.replaceChildren(el("p", { class: "note", text: "圖表元件載入失敗，請看下方紀錄。" }));
@@ -18,6 +24,9 @@
     // markers: first time the historical min / max was reached
     const minMark = xs.map((x) => (x * 1000 === st.minAt ? st.min : null));
     const maxMark = xs.map((x) => (x * 1000 === st.maxAt ? st.max : null));
+    // 淡色水平參考線：歷史最低、歷史中位（時間加權）；資料累積中不畫
+    const refs = standing && standing.status && standing.status !== "learning";
+    const extra = refs ? [xs.map(() => standing.min), xs.map(() => standing.median)] : [];
     const muted = cssVar("--muted"), line = cssVar("--line");
     const axis = { stroke: muted, grid: { stroke: line }, ticks: { stroke: line } };
     const opts = {
@@ -35,12 +44,17 @@
           points: { show: true, size: 9 }, value: (u, v) => (v == null ? "" : PT.fmtPrice(v)) },
         { label: "最高", stroke: cssVar("--up"), fill: cssVar("--up"), paths: () => null,
           points: { show: true, size: 9 }, value: (u, v) => (v == null ? "" : PT.fmtPrice(v)) },
-      ],
+      ].concat(refs ? [
+        { label: "歷史最低線", stroke: cssVar("--ref-low"), width: 1, dash: [6, 4],
+          points: { show: false }, value: (u, v) => (v == null ? "" : PT.fmtPrice(v)) },
+        { label: "歷史中位線", stroke: cssVar("--ref-mid"), width: 1, dash: [6, 4],
+          points: { show: false }, value: (u, v) => (v == null ? "" : PT.fmtPrice(v)) },
+      ] : []),
       legend: { live: true },
       cursor: { drag: { x: false, y: false } },
     };
     box.replaceChildren();
-    const plot = new uPlot(opts, [xs, ys, minMark, maxMark], box);
+    const plot = new uPlot(opts, [xs, ys, minMark, maxMark, ...extra], box);
     let t;
     window.addEventListener("resize", () => {
       clearTimeout(t);
@@ -120,7 +134,20 @@
     $("chgSub").textContent = PT.fmtPrice(st.change.from) + " → " + PT.fmtPrice(st.change.to);
     $("detail").hidden = false;
 
-    drawChart(series, st, nowMs);
+    // 現價在自己歷史中的位置（時間加權）。latest.json 標了 suspect 時，最後一筆變動不計入歷史
+    const suspectLast = active && PT.isSuspect(item);
+    const pts = series.map((p, i) => ({ t: p.t, value: p.price,
+      suspect: suspectLast && i === series.length - 1 }));
+    const standing = PT.priceStanding(pts, st.current, { now: nowMs });
+    const lab = PT.standingLabel(standing);
+    if (lab) {
+      $("standing").replaceChildren(standingBadge(lab));
+      $("standingDetail").textContent = lab.detail;
+      $("standingDetail").hidden = false;
+    }
+    $("since").textContent = "歷史從 " + PT.fmtYMD(series[0].t) + " 開始記錄。";
+
+    drawChart(series, st, nowMs, standing);
     fillHistory(series);
   }
 

@@ -43,6 +43,7 @@
     <div id="unit-tabs" class="tabs" role="tablist"></div>
     <p id="unit-hint" class="note"></p>
     <h3 id="unit-title" class="sub"></h3>
+    <p id="unit-standing" class="standing-detail" hidden></p>
     <div id="unit-chart" class="chart"></div>
     <table>
       <thead><tr><th>項目</th><th class="num">現值</th><th class="num">30 日</th><th class="num">樣本</th></tr></thead>
@@ -57,6 +58,7 @@
       <li>DRAM／SSD 是原價屋的<strong>零售行情，不是 DRAMeXchange 等的合約價</strong>，通常會落後合約價、波動也比較鈍。</li>
       <li>某次抓取同款少於 5 個時，該分類那一期記為無資料（圖上斷開），下一期從前一個值接著算。</li>
       <li>單位化行情的規格是從品名解析的；搭機價／組裝價／任搭價與被標成異常（suspect）的價格都不計入。記憶體只算桌上型，SSD 只算標準 M.2 PCIe 與 2.5 吋 SATA。</li>
+      <li>「接近低點／價位中等／偏貴」是拿現值跟<strong>這個序列自己的歷史</strong>比，用<strong>時間占比</strong>計算（某個價位撐越久、份量越重）：過去 ≥ 80% 的時間比現在貴算接近低點，≤ 20% 算偏貴。觀察未滿 14 天或不到 3 個不同價位時只顯示「資料累積中」，不做判斷。</li>
       <li>資料從上線那天開始累積，沒有回補；只有原價屋一個通路。</li>
     </ul>
   </section>
