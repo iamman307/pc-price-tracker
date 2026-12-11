@@ -40,7 +40,7 @@ jobs:
           mkdir -p _site/data
           cp -R site/. _site/
           if [ -d data ]; then cp -R data/. _site/data/; fi
-          rm -f _site/data/README.md _site/data/alert_state.json
+          rm -f _site/data/README.md _site/data/alert_state.json _site/data/index/state.json
 
       - uses: actions/configure-pages@v5
 

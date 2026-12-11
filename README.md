@@ -13,6 +13,7 @@ python -m scraper.update --from-file page.html --data-dir /tmp/data  # 用存下
 node --test tests/js/*.test.js                   # 前端計算函式的單元測試（pytest 也會跑）
 python -m scraper.notify --dry-run              # 依 config/watchlist.yml 檢查降價（不送出）
 python -m scraper.builds --dry-run              # 依 config/builds.yml 估價（不寫檔）
+python -m scraper.market --dry-run              # 計算行情指數（不寫檔）
 python scripts/make_fixture.py page.html tests/fixtures/coolpc_trimmed.html  # 重建測試 fixture
 ```
 
@@ -40,3 +41,14 @@ mkdir -p /tmp/www && cp -R site/. /tmp/www/ && cp -R data /tmp/www/data && pytho
 ## 配單估價
 
 編輯 `config/builds.yml`，網站「配單」頁會顯示各零件現價、合計與當初購入價的差額，以及每天的配單總價走勢。
+
+## 行情指數
+
+網站「行情」頁（`site/market.html`）有兩層，規格見 docs/PLAN.md §3.4：
+
+- **同款連鎖指數**（每個分類）：只比上次與這次都在架的同一品項，取漲跌比中位數連乘，起始 = 100。
+- **單位化行情**：DRAM（DDR5／DDR4 每 GB、16G×2 套條）、SSD（NVMe／SATA 每 GB、1TB、2TB）、HDD（每 TB）、
+  GPU（各晶片家族中位數）、CPU（各型號最低價）。
+
+頁面上有「限制說明」：同款指數看不到新世代換代的隱含漲跌；DRAM/SSD 是零售行情不是合約價。
+

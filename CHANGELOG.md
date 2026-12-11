@@ -2,6 +2,23 @@
 
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本採 [SemVer](https://semver.org/lang/zh-TW/)。
 
+## [0.6.0] - 2026-12-11
+### Added
+- `python -m scraper.market`：行情指數（PLAN §3.4），寫到 `data/index/`。
+  - A. 同款連鎖指數（每個分類）：上次與這次都在架的同一品項取 p_t/p_{t-1} 中位數連乘，各分類第一次出現 = 100；
+    `suspect` 不計；同款 < 5 該期記為無資料、指數沿用前值。`chain.csv` 每次抓取每分類一行。
+  - B. 單位化行情：DRAM（桌上型 DDR5／DDR4 每 GB 中位數、16G×2 套條中位數）、SSD（NVMe／SATA 每 GB 中位數、1TB／2TB 中位數）、
+    HDD（每 TB 中位數）、GPU（晶片家族含記憶體容量，例 RTX 4060 Ti 8G，中位數）、CPU（同型號盒裝／散裝／MPK 取最低）。
+    搭機價／組裝價／任搭價與 `suspect` 不計。`unit.csv` 只記變動，`series.json` 記序列名稱與單位。
+  - 同一次抓取只算一次（`state.json`）；中途失敗重跑會覆蓋該期的列，不會重複。
+- `scraper/specs.py`：容量（DRAM 總容量／單條／條數、SSD／HDD 容量與 1TB／2TB 級距）、DDR 世代、記憶體類型（桌上型／筆電／伺服器）、
+  SSD 介面、GPU 晶片與記憶體、CPU 型號解析，各自獨立的函式。
+- `site/market.html`：同款指數表與走勢圖、單位化行情（DRAM／SSD／HDD／GPU／CPU 分頁）表與走勢圖、限制說明。各頁導覽加上「行情」。
+- `lib.js`：`PT.pointsOf()`、`PT.lastValue()`、`PT.changeOver()`、`PT.fmtUnit()`。
+- `scrape.yml` 在資料更新後計算指數（`continue-on-error`），有變動也會 commit；`pages.yml` 不部署 `data/index/state.json`。
+- 測試：規格解析用 fixture 真實品名（CPU／記憶體／SSD，並檢查 fixture 內每一筆都解析得到），GPU／HDD 用手寫的原價屋風格品名；
+  連鎖指數（中位數、連乘、上下架不影響、suspect 排除、同款不足、新分類）、單位化行情、檔案寫入與 CLI。
+
 ## [0.5.0] - 2026-12-11
 ### Added
 - `config/builds.yml`：整機配單，內建「我的 2025 主機」（Ryzen 5 9600X／ASUS B650M-AYW WIFI／Kingston FURY Beast DDR5-6000 16G×2／

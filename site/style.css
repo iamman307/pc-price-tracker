@@ -61,3 +61,14 @@ td.num, th.num { text-align: right; }
   border-left: 3px solid var(--up); font-size: .9rem; }
 .chart { width: 100%; min-height: 220px; }
 code { font-size: .85em; }
+.tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }
+.tab { font: inherit; font-size: .85rem; padding: .3rem .8rem; border-radius: 1rem; border: 1px solid var(--line);
+       background: var(--card); color: var(--fg); }
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.linkish { font: inherit; padding: 0; border: 0; background: none; color: var(--accent); text-align: left; cursor: pointer; }
+tr[aria-selected="true"] td { background: var(--card); }
+tr.gone td { color: var(--muted); }
+.limits { margin-top: 1.6rem; background: var(--card); border-radius: .6rem; padding: .6rem .9rem; }
+.limits ul { margin: .3rem 0; padding-left: 1.1rem; font-size: .88rem; }
+.limits li { margin: .25rem 0; }
+main section + section { margin-top: 1.4rem; }
