@@ -36,6 +36,14 @@
     return new Date(ms).toLocaleString("zh-TW", opt);
   };
 
+  /** YYYY-MM-DD in Asia/Taipei */
+  PT.fmtYMD = (ms) => {
+    const parts = {};
+    for (const x of new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Taipei", year: "numeric",
+      month: "2-digit", day: "2-digit" }).formatToParts(new Date(ms))) parts[x.type] = x.value;
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  };
+
   /** "ts,id,price" CSV -> [{ts, t, id, price}] (header skipped, blank lines ignored) */
   PT.parseCsv = (text) => {
     const out = [];
@@ -206,6 +214,125 @@
     if (reason === "timeout") return "網路回應太慢，先顯示 " + when + "（價格可能不是最新）";
     if (reason === "error") return "暫時連不上網站，顯示的是 " + when + "（價格可能不是最新）";
     return "目前離線，顯示的是 " + when;
+  };
+
+  /**
+   * Thresholds of priceStanding. pctCheaper is the share of observed time (0–100)
+   * during which the price was strictly higher than now.
+   */
+  PT.STANDING = { LOW: 80, HIGH: 20, MIN_DAYS: 14, MIN_LEVELS: 3 };
+
+  /**
+   * Where the current price sits in its own history, weighted by TIME (not by
+   * row count): each point's value holds from its ts until the next point's ts
+   * (the last one until opts.now). Price CSVs only log changes, so a price that
+   * held for 3 weeks must weigh more than one that held for a day.
+   *
+   * points: [{ts, value}] (ts: ISO string or ms; `t`/`v`/`price` also accepted).
+   * A point flagged suspect (`suspect: true` or flags incl. "suspect"), or with
+   * value <= 0 / empty, is left out together with the time it was in effect.
+   * opts.windowDays: only the last N days (default: all history).
+   * opts.now: end of the last interval in ms (default Date.now()).
+   *
+   * status: "low" (pctCheaper >= 80) / "mid" / "high" (pctCheaper <= 20), or
+   * "learning" when less than 14 days were observed or fewer than 3 distinct
+   * prices were seen (no verdict then, pctCheaper is null); null when `current`
+   * is not a positive number. min/median/max cover the same time span; median
+   * is time-weighted. since = first counted point (ms), spanDays = observed days.
+   */
+  PT.priceStanding = (points, current, opts) => {
+    const o = opts || {};
+    const now = o.now != null && isFinite(o.now) ? Number(o.now) : Date.now();
+    const from = o.windowDays > 0 ? now - o.windowDays * DAY : -Infinity;
+    const pts = [];
+    for (const p of points || []) {
+      if (!p) continue;
+      const rawT = p.ts !== undefined ? p.ts : p.t;
+      const t = typeof rawT === "number" ? rawT : Date.parse(rawT);
+      if (!isFinite(t) || t > now) continue;
+      const raw = p.value !== undefined ? p.value : p.v !== undefined ? p.v : p.price;
+      const v = raw == null || raw === "" ? NaN : Number(raw);
+      const suspect = p.suspect === true || (Array.isArray(p.flags) && p.flags.includes("suspect"));
+      pts.push({ t, v, bad: suspect || !isFinite(v) || v <= 0 });
+    }
+    pts.sort((a, b) => a.t - b.t);
+
+    const spans = [], samples = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const end = i + 1 < pts.length ? pts[i + 1].t : now;
+      if (p.bad || end <= from) continue;
+      samples.push(p);
+      const s = Math.max(p.t, from), e = Math.min(end, now);
+      if (e > s) spans.push({ v: p.v, ms: e - s });
+    }
+    const total = spans.reduce((a, x) => a + x.ms, 0);
+    const vals = samples.map((p) => p.v);
+    const out = {
+      status: null, pctCheaper: null,
+      min: vals.length ? Math.min(...vals) : null,
+      median: null,
+      max: vals.length ? Math.max(...vals) : null,
+      since: samples.length ? Math.max(samples[0].t, from) : null,
+      nSamples: samples.length,
+      spanDays: total / DAY,
+      levels: new Set(vals).size,
+    };
+    if (total > 0) {
+      const sorted = spans.slice().sort((a, b) => a.v - b.v);
+      let acc = 0;
+      for (const x of sorted) {
+        acc += x.ms;
+        if (acc >= total / 2) { out.median = x.v; break; }
+      }
+    } else if (vals.length) {
+      out.median = vals[vals.length - 1];
+    }
+    const cur = current == null || current === "" ? NaN : Number(current);
+    if (!isFinite(cur) || cur <= 0) return out;
+    if (total <= 0 || out.spanDays < PT.STANDING.MIN_DAYS || out.levels < PT.STANDING.MIN_LEVELS) {
+      out.status = "learning";
+      return out;
+    }
+    const above = spans.reduce((a, x) => a + (x.v > cur ? x.ms : 0), 0);
+    out.pctCheaper = (above / total) * 100;
+    out.status = out.pctCheaper >= PT.STANDING.LOW ? "low"
+      : out.pctCheaper <= PT.STANDING.HIGH ? "high" : "mid";
+    return out;
+  };
+
+  /** "NT$" amounts with thousands separators; per-unit values keep their unit */
+  PT.fmtNT = (v, unit) => {
+    if (v == null || !isFinite(v)) return "—";
+    if (unit === "index") return Number(v).toFixed(1);
+    const m = /^NT\$\/(.+)$/.exec(unit || "");
+    if (m) return "NT$" + Number(v).toLocaleString("en-US", { maximumFractionDigits: v < 100 ? 2 : 0 }) + "/" + m[1];
+    return "NT$" + Math.round(v).toLocaleString("en-US");
+  };
+
+  /**
+   * Badge for a priceStanding result: {cls, icon, text, detail} or null.
+   * Text + icon on purpose (not colour only). Learning never says cheap/expensive.
+   */
+  PT.standingLabel = (st, unit) => {
+    if (!st || !st.status) return null;
+    if (st.status === "learning") {
+      const d = Math.floor(st.spanDays || 0);
+      return { cls: "learning", icon: "⏳",
+        text: d >= 1 ? `資料累積中（已 ${d} 天）` : "資料累積中（未滿 1 天）",
+        detail: `已觀察${d >= 1 ? " " + d + " 天" : "不到 1 天"}、${st.levels || 0} 個價位；` +
+          `滿 ${PT.STANDING.MIN_DAYS} 天且有 ${PT.STANDING.MIN_LEVELS} 個以上不同價位後才會給判斷` };
+    }
+    const k = { low: ["▼", "接近低點"], mid: ["◆", "價位中等"], high: ["▲", "偏貴"] }[st.status];
+    const p = st.pctCheaper;
+    // round toward the middle so the shown % never crosses the 20/80 thresholds
+    const shown = Math.min(99, Math.max(1, p >= 50 ? Math.floor(p) : Math.ceil(p)));
+    const pct = p >= 100 ? "比過去所有時間都便宜"
+      : p <= 0 ? "過去沒有比現在更貴的時候"
+        : `比過去 ${shown}% 的時間便宜`;
+    return { cls: st.status, icon: k[0], text: k[1], pct,
+      range: `最低 ${PT.fmtNT(st.min, unit)}／中位 ${PT.fmtNT(st.median, unit)}／最高 ${PT.fmtNT(st.max, unit)}`,
+      detail: `${pct}（最低 ${PT.fmtNT(st.min, unit)}／中位 ${PT.fmtNT(st.median, unit)}／最高 ${PT.fmtNT(st.max, unit)}）` };
   };
 
   /** sort helpers for the list */

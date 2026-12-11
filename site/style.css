@@ -1,11 +1,13 @@
 :root {
   --bg: #fff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea; --card: #f6f6f8;
   --accent: #0a66c2; --up: #d70015; --down: #1a7f37; --sale: #b25000;
+  --ref-low: rgba(26, 127, 55, .45); --ref-mid: rgba(110, 110, 115, .5);
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #111113; --fg: #f2f2f7; --muted: #a1a1a6; --line: #2c2c2e; --card: #1c1c1e;
-          --accent: #4ea1ff; --up: #ff6961; --down: #4cd964; --sale: #ffb340; }
+          --accent: #4ea1ff; --up: #ff6961; --down: #4cd964; --sale: #ffb340;
+          --ref-low: rgba(76, 217, 100, .45); --ref-mid: rgba(161, 161, 166, .5); }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg);
@@ -75,3 +77,16 @@ tr.gone td { color: var(--muted); }
 .limits ul { margin: .3rem 0; padding-left: 1.1rem; font-size: .88rem; }
 .limits li { margin: .25rem 0; }
 main section + section { margin-top: 1.4rem; }
+/* 現在價位在歷史區間的位置（priceStanding）：文字＋圖示，不只靠顏色 */
+.standing { display: inline-flex; align-items: center; gap: .25rem; font-size: .78rem; font-weight: 600;
+            line-height: 1.3; padding: .05rem .45rem; border-radius: .9rem; border: 1px solid currentColor;
+            background: var(--card); white-space: nowrap; }
+.standing .ic { font-size: .72rem; }
+.standing.low { color: var(--down); }
+.standing.high { color: var(--up); }
+.standing.mid { color: var(--fg); }
+.standing.learning { color: var(--muted); border-style: dashed; font-weight: 500; }
+.standing-detail { color: var(--muted); font-size: .8rem; margin: .25rem 0 .4rem; }
+td .standing { margin-top: .15rem; }
+td .standing-pct { display: block; color: var(--muted); font-size: .72rem; }
+.stat .standing { margin-top: .2rem; }
