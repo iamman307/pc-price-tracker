@@ -12,3 +12,13 @@
 
 `prev_price`：原價屋自己標的 ↗/↘ 前價；沒標時是本專案上次記錄到的不同價格（`our_prev_price`）。
 `flags` 含 `suspect` 表示該次價格變動 >60%，可能是誤植，不觸發通知。
+
+## index/（`python -m scraper.market`，行情指數）
+
+| 檔案 | 內容 |
+|---|---|
+| `index/chain.csv` | `ts,category,matched,ratio,index`：同款連鎖指數，每次抓取每個分類一行。`matched` 是上次與這次都在架的同款數，`ratio` 是漲跌比中位數；同款 < 5 時 `ratio`、`index` 留空（該期無資料） |
+| `index/unit.csv` | `ts,series,value,n`：單位化行情，只在數值或樣本數變動時寫一行；`value` 留空、`n` = 0 表示該序列已無在架品項 |
+| `index/series.json` | 序列說明：`{series: {label, group, unit, stat}}`，`stat` 是 `median` 或 `min` |
+| `index/state.json` | 上次處理的抓取（時間、各品項價格、指數值），供下次計算用；不部署到網站 |
+

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行情指數｜零件價格追蹤</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>原價屋零件價格追蹤</h1>
+  <nav>
+    <a href="index.html">價格</a>
+    <a href="builds.html">配單</a>
+    <a href="market.html" aria-current="page">行情</a>
+  </nav>
+</header>
+<main>
+  <p id="status" class="status" hidden></p>
+
+  <section>
+    <h2 class="title">同款連鎖指數</h2>
+    <p class="note">只比較「上次和這次都在架」的同一品項，取漲跌比的中位數連乘；各分類第一次出現時記為 100。點表格的分類看走勢。</p>
+    <h3 id="chain-title" class="sub"></h3>
+    <div id="chain-chart" class="chart"></div>
+    <table>
+      <thead><tr><th>分類</th><th class="num">指數</th><th class="num">30 日</th><th class="num">同款數</th></tr></thead>
+      <tbody id="chain-table"></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2 class="title">單位化行情</h2>
+    <div id="unit-tabs" class="tabs" role="tablist"></div>
+    <p id="unit-hint" class="note"></p>
+    <h3 id="unit-title" class="sub"></h3>
+    <div id="unit-chart" class="chart"></div>
+    <table>
+      <thead><tr><th>項目</th><th class="num">現值</th><th class="num">30 日</th><th class="num">樣本</th></tr></thead>
+      <tbody id="unit-table"></tbody>
+    </table>
+  </section>
+
+  <section class="limits">
+    <h2 class="title">限制說明</h2>
+    <ul>
+      <li>同款指數只看「同一品項」的價格變化，<strong>看不到新世代換代</strong>帶來的隱含漲跌：新品用更高（或更低）的價格上架、舊品下架，都不會反映在指數裡。</li>
+      <li>DRAM／SSD 是原價屋的<strong>零售行情，不是 DRAMeXchange 等的合約價</strong>，通常會落後合約價、波動也比較鈍。</li>
+      <li>某次抓取同款少於 5 個時，該分類那一期記為無資料（圖上斷開），下一期從前一個值接著算。</li>
+      <li>單位化行情的規格是從品名解析的；搭機價／組裝價／任搭價與被標成異常（suspect）的價格都不計入。記憶體只算桌上型，SSD 只算標準 M.2 PCIe 與 2.5 吋 SATA。</li>
+      <li>資料從上線那天開始累積，沒有回補；只有原價屋一個通路。</li>
+    </ul>
+  </section>
+</main>
+<footer><span id="updated"></span> · 資料來源：原價屋 coolpc.com.tw</footer>
+<script src="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js"></script>
+<script src="lib.js"></script>
+<script src="common.js"></script>
+<script src="market.js"></script>
+</body>
+</html>

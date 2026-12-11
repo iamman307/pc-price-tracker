@@ -40,6 +40,12 @@ jobs:
         continue-on-error: true
         run: python -m scraper.builds
 
+      - name: Market index
+        id: market
+        # 指數計算失敗不能擋住資料 commit
+        continue-on-error: true
+        run: python -m scraper.market
+
       - name: Price-drop alerts
         id: notify
         # 通知失敗不能擋住資料 commit；各管道缺 secrets 會自動略過
@@ -54,6 +60,7 @@ jobs:
         if: >-
           steps.update.outputs.changed == 'true' ||
           steps.builds.outputs.builds_changed == 'true' ||
+          steps.market.outputs.market_changed == 'true' ||
           steps.notify.outputs.state_changed == 'true'
         env:
           FETCHED_AT: ${{ steps.update.outputs.fetched_at }}

@@ -147,6 +147,53 @@
       `（缺：${missing}${b.purchase_total ? "，無法與當初比較" : ""}）`;
   };
 
+  /**
+   * Points of one key from a long-format table (rows from parseTable):
+   * [{t, v}] oldest first; an empty cell becomes v = null (no data that period).
+   */
+  PT.pointsOf = (rows, keyField, key, valueField) =>
+    rows.filter((r) => r[keyField] === key)
+      .map((r) => ({ t: Date.parse(r.ts), v: typeof r[valueField] === "number" ? r[valueField] : null }))
+      .filter((p) => isFinite(p.t))
+      .sort((a, b) => a.t - b.t);
+
+  /** last point with a value, or null */
+  PT.lastValue = (points) => {
+    for (let i = points.length - 1; i >= 0; i--) if (points[i].v != null) return points[i];
+    return null;
+  };
+
+  /**
+   * Change of the latest value against the value in effect `days` ago.
+   * Younger series are measured from their first value (partial = true).
+   * Returns null when there is no value, or the series has gone dark.
+   */
+  PT.changeOver = (points, nowMs, days = 30) => {
+    const vals = points.filter((p) => p.v != null);
+    const last = points[points.length - 1];
+    if (!vals.length || !last || last.v == null) return null;
+    const since = nowMs - days * DAY;
+    let base = null;
+    for (const p of vals) {
+      if (p.t <= since) base = p;
+      else break;
+    }
+    const partial = !base;
+    if (!base) base = vals[0];
+    const cur = vals[vals.length - 1];
+    return { from: base.v, to: cur.v, pct: (cur.v - base.v) / base.v, since: partial ? base.t : since, partial };
+  };
+
+  /** format a market value by its unit (series.json "unit", or "index") */
+  PT.fmtUnit = (v, unit) => {
+    if (v == null) return "—";
+    if (unit === "index") return Number(v).toFixed(1);
+    if (unit === "NT$") return PT.fmtPrice(Math.round(v));
+    const m = /^NT\$\/(.+)$/.exec(unit || "");
+    if (m) return "$" + Number(v).toLocaleString("en-US", { maximumFractionDigits: v < 100 ? 2 : 0 }) + "/" + m[1];
+    return String(v);
+  };
+
   /** sort helpers for the list */
   PT.sorters = {
     page: null,
