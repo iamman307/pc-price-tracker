@@ -52,6 +52,22 @@
     return out;
   };
 
+  /** generic header CSV (no quoting) -> array of objects; numeric-looking cells become numbers */
+  PT.parseTable = (text) => {
+    const lines = String(text || "").split(/\r?\n/).filter((l) => l.trim());
+    if (!lines.length) return [];
+    const head = lines[0].split(",");
+    return lines.slice(1).map((line) => {
+      const cells = line.split(",");
+      const o = {};
+      head.forEach((h, i) => {
+        const v = cells[i] == null ? "" : cells[i];
+        o[h] = v !== "" && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+      });
+      return o;
+    });
+  };
+
   /** price points of one item, oldest first */
   PT.seriesFor = (rows, id) =>
     rows.filter((r) => r.id === id).map((r) => ({ t: r.t, price: r.price })).sort((a, b) => a.t - b.t);

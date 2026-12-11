@@ -80,3 +80,9 @@ test("sorters", () => {
   assert.deepEqual(items.slice().sort(PT.sorters.priceAsc).map((i) => i.price), [1, 3]);
   assert.deepEqual(items.slice().sort(PT.sorters.recent).map((i) => i.price), [1, 3]);
 });
+
+test("parseTable: header CSV to objects with numbers", () => {
+  const rows = PT.parseTable("date,build,total,parts_found,parts_total\n2026-12-11,my-2025,35038,3,8\n\n");
+  assert.deepEqual(rows, [{ date: "2026-12-11", build: "my-2025", total: 35038, parts_found: 3, parts_total: 8 }]);
+  assert.deepEqual(PT.parseTable(""), []);
+});

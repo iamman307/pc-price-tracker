@@ -53,3 +53,9 @@ td.num, th.num { text-align: right; }
 .sub { color: var(--muted); font-size: .85rem; }
 .note { color: var(--muted); font-size: .82rem; }
 .u-legend { font-size: .8rem; }
+.build { margin-bottom: 1.6rem; }
+.build .k, td .k { color: var(--muted); font-size: .75rem; }
+.parts td { vertical-align: top; }
+.alts { margin: .2rem 0 0; padding-left: 1.1rem; font-size: .85rem; }
+.chart { width: 100%; min-height: 220px; }
+code { font-size: .85em; }
