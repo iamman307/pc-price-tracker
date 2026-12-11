@@ -22,7 +22,7 @@
 
 ## 3. 功能規格
 1. 價格走勢：搜尋＋分類篩選；品項頁畫歷史曲線、標歷史最低/最高、30 日漲跌。
-2. 降價通知：`config/watchlist.yml`（`id` 或 `match` 正規式 + `target`）。跌破目標價 → 開 GitHub Issue（label `price-alert`）。可選 Telegram（`TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` secrets 存在才啟用）。同品項 24h 內不重複。
+2. 降價通知：`config/watchlist.yml`（`id` 或 `match` 正規式 + `target`）。跌破目標價 → 開 GitHub Issue（label `price-alert`）。可選 LINE Messaging API push（`LINE_CHANNEL_ACCESS_TOKEN`/`LINE_USER_ID` secrets 存在才啟用；LINE Notify 已停用；免費每月 200 則，同次多筆合併一則）。同品項 24h 內不重複。
 3. 整機配單估價：`config/builds.yml`，零件寫 `id` 或 `match`（取符合者最低價）。內建「我的 2025 主機」：
    Ryzen 5 9600X / ASUS B650M-AYW WIFI / Kingston FURY Beast DDR5-6000 16G×2 (KF560C30BBEK2-32) / Kingston NV3 2TB /
    ASUS DUAL RTX 4060 Ti 8G / ASUS A31 機殼 / SilverStone 1200W 白金 / Thermalright Burst Assassin 120；
