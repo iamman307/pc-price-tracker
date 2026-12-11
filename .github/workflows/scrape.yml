@@ -34,6 +34,12 @@ jobs:
         # 原價屋只打 1 個 request；防呆觸發時 exit 2、不寫任何檔案
         run: python -m scraper.update 2>&1 | tee "$RUNNER_TEMP/update.log"
 
+      - name: Build quotes
+        id: builds
+        # 估價失敗（例如 builds.yml 寫錯）不能擋住資料 commit
+        continue-on-error: true
+        run: python -m scraper.builds
+
       - name: Price-drop alerts
         id: notify
         # 通知失敗不能擋住資料 commit；各管道缺 secrets 會自動略過
@@ -45,7 +51,10 @@ jobs:
         run: python -m scraper.notify
 
       - name: Commit data (only when something changed)
-        if: steps.update.outputs.changed == 'true' || steps.notify.outputs.state_changed == 'true'
+        if: >-
+          steps.update.outputs.changed == 'true' ||
+          steps.builds.outputs.builds_changed == 'true' ||
+          steps.notify.outputs.state_changed == 'true'
         env:
           FETCHED_AT: ${{ steps.update.outputs.fetched_at }}
           PRICE_CHANGES: ${{ steps.update.outputs.price_changes }}

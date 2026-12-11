@@ -1,0 +1,53 @@
+# 整機配單估價
+#
+# 每台主機：
+#   id:             網址與資料用的英文代號（a-z、0-9、-）
+#   name:           顯示名稱
+#   purchased:      （選填）購入時間，只用來顯示
+#   purchase_total: （選填）當初購入總價，用來算「現在重組價 vs 當初」
+#   parts:          零件清單，每個零件：
+#     part:     零件類別（顯示用，例 CPU）
+#     label:    零件名稱（顯示用；找不到時也用它找同分類最接近的品項）
+#     id 或 match（擇一）＋ 選填 category／group：寫法同 config/watchlist.yml，
+#               符合的品項取最低價。強烈建議填 category，找不到時才能列出同分類最接近的 3 筆。
+#     qty:      （選填）數量，預設 1
+#
+# 正規式建議用單引號包起來；(?=.*A)(?=.*B) 表示 A 和 B 都要出現（順序不拘），(?!.*RGB) 表示不能有 RGB。
+
+- id: my-2025
+  name: 我的 2025 主機
+  purchased: 2025 年初
+  purchase_total: 38467
+  parts:
+    - part: CPU
+      label: AMD Ryzen 5 9600X
+      category: '處理器'
+      match: 'R5\s*9600X|Ryzen\s*5\s*9600X'
+    - part: 主機板
+      label: ASUS B650M-AYW WIFI
+      category: '主機板'
+      match: 'B650M-AYW\s*WI-?FI'
+    - part: 記憶體
+      label: Kingston FURY Beast DDR5-6000 16G×2（KF560C30BBEK2-32）
+      category: '記憶體'
+      match: 'KF560C30BBEK2-32|(?=.*(金士頓|Kingston))(?=.*16GB?\s*[*x×]\s*2)(?=.*DDR5-6000)(?=.*FURY Beast)(?!.*RGB)'
+    - part: SSD
+      label: Kingston NV3 2TB
+      category: '固態硬碟'
+      match: 'NV3\s+2TB'
+    - part: 顯示卡
+      label: ASUS DUAL RTX 4060 Ti 8G
+      category: '顯示卡'
+      match: '(?=.*(華碩|ASUS))(?=.*DUAL)(?=.*4060\s*Ti)(?=.*8G)'
+    - part: 機殼
+      label: ASUS A31
+      category: '機殼'
+      match: '(?=.*(華碩|ASUS))(?=.*A31)'
+    - part: 電源
+      label: SilverStone 1200W 白金
+      category: '電源供應器'   # 只寫 '電源' 也會抓到「CASE 機殼(+電源)」
+      match: '(?=.*(銀欣|SilverStone))(?=.*1200W)(?=.*白金)'
+    - part: 散熱器
+      label: Thermalright Burst Assassin 120
+      category: '散熱'
+      match: '(?=.*(利民|Thermalright))(?=.*(Burst\s*Assassin|BA)\s*120)'

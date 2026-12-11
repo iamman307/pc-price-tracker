@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>配單估價｜零件價格追蹤</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>原價屋零件價格追蹤</h1>
+  <nav>
+    <a href="index.html">價格</a>
+    <a href="builds.html" aria-current="page">配單</a>
+  </nav>
+</header>
+<main>
+  <p id="status" class="status" hidden></p>
+  <div id="builds"></div>
+  <p class="note">每個零件取 <code>config/builds.yml</code> 規則符合的品項中最低價；改配單請編輯該檔。</p>
+</main>
+<footer><span id="updated"></span> · 資料來源：原價屋 coolpc.com.tw</footer>
+<script src="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js"></script>
+<script src="lib.js"></script>
+<script src="common.js"></script>
+<script src="builds.js"></script>
+</body>
+</html>
