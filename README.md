@@ -11,6 +11,7 @@ python -m scraper.fetch --dry-run              # 抓一次原價屋並印出摘�
 python -m scraper.fetch --from-file page.html  # 解析存下來的頁面（原始 Big5 bytes）
 python -m scraper.update --from-file page.html --data-dir /tmp/data  # 用存下的頁面跑一次資料更新
 node --test tests/js/*.test.js                   # 前端計算函式的單元測試（pytest 也會跑）
+python -m scraper.notify --dry-run              # 依 config/watchlist.yml 檢查降價（不送出）
 python scripts/make_fixture.py page.html tests/fixtures/coolpc_trimmed.html  # 重建測試 fixture
 ```
 
@@ -29,3 +30,8 @@ mkdir -p /tmp/www && cp -R site/. /tmp/www/ && cp -R data /tmp/www/data && pytho
 ```
 
 > GitHub Pages 在免費方案需要 repo 是 public；第一次使用要到 Settings → Pages 把 Source 設成「GitHub Actions」。
+
+## 降價通知
+
+編輯 `config/watchlist.yml`。預設開 GitHub Issue（label `price-alert`，GitHub 會寄 email），
+也可以加 LINE 推播，設定步驟見 [`docs/NOTIFY.md`](docs/NOTIFY.md)。

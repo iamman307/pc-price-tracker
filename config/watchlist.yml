@@ -1,0 +1,30 @@
+# 降價通知清單
+#
+# 每筆規則：
+#   id:       品項 id（網站品項頁網址 item.html?id=XXXX 的 XXXX）
+#   match:    正規式，比對品名（不分大小寫；全形字會先轉半形，例 ＊→*、｛→{）
+#             id 與 match 擇一。
+#   category: （選填）正規式，比對分類名稱，例 記憶體、固態硬碟、顯示卡
+#   group:    （選填）正規式，比對分類裡的群組名稱，例 M\.2 PCIe
+#   target:   目標價（新台幣），現價 ≤ target 就通知
+#   note:     （選填）通知裡顯示的名稱
+#
+# 每條規則只通知「符合條件中最便宜的一筆」（其他符合的會列在 Issue 內文）。
+# 同一品項 24 小時內不重複通知；變動 >60% 被標成 suspect 的那一次不通知。
+# 正規式建議用單引號包起來，反斜線才不用跳脫。
+
+- note: DDR5 16G×2 套條
+  category: '記憶體'
+  match: 'DDR5.*16GB?\s*[*x×]\s*2|16GB?\s*[*x×]\s*2.*DDR5'
+  target: 13000
+
+- note: RTX 5070 Ti
+  category: '顯示卡'
+  match: 'RTX\s*5070\s*Ti'
+  target: 26000
+
+- note: NVMe 2TB
+  category: '固態硬碟'
+  group: 'M\.2'
+  match: '2TB'
+  target: 7000

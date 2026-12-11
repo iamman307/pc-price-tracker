@@ -8,7 +8,7 @@ on:
 
 permissions:
   contents: write   # commit data/
-  issues: write     # scraper-broken issue
+  issues: write     # scraper-broken / price-alert issues
 
 concurrency:
   group: scrape
@@ -34,17 +34,28 @@ jobs:
         # 原價屋只打 1 個 request；防呆觸發時 exit 2、不寫任何檔案
         run: python -m scraper.update 2>&1 | tee "$RUNNER_TEMP/update.log"
 
+      - name: Price-drop alerts
+        id: notify
+        # 通知失敗不能擋住資料 commit；各管道缺 secrets 會自動略過
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+        run: python -m scraper.notify
+
       - name: Commit data (only when something changed)
-        if: steps.update.outputs.changed == 'true'
+        if: steps.update.outputs.changed == 'true' || steps.notify.outputs.state_changed == 'true'
         env:
           FETCHED_AT: ${{ steps.update.outputs.fetched_at }}
           PRICE_CHANGES: ${{ steps.update.outputs.price_changes }}
+          ALERTS: ${{ steps.notify.outputs.delivered || 0 }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data
           git diff --cached --quiet && { echo "nothing to commit"; exit 0; }
-          git commit -m "data: ${FETCHED_AT} 價格變動 ${PRICE_CHANGES} 筆"
+          git commit -m "data: ${FETCHED_AT} 價格變動 ${PRICE_CHANGES} 筆，降價通知 ${ALERTS} 筆"
           for i in 1 2 3; do
             git pull --rebase --quiet && git push && exit 0
             sleep 5
