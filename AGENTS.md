@@ -21,6 +21,8 @@ and a DRAM/SSD index. See `docs/PLAN.md` for the full spec.
 
 ## Data safety
 - Never overwrite `data/` when a run looks broken (item count or category count drops >20% vs. previous).
+- Changing `id_key` / `make_id` changes every item id: ship a migration script that maps old ids to new ids
+  (prices/*.csv, items.json, latest.json) in the same PR, or the whole price history breaks. The id guard (>20% of ids gone) will otherwise refuse the run.
   Fail the workflow and open/update an issue labelled `scraper-broken` instead.
 - No secrets, tokens or personal data other than what `config/builds.yml` explicitly holds.
 

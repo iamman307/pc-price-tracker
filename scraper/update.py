@@ -46,6 +46,7 @@ TZ = timezone(timedelta(hours=8))
 DROP_LIMIT = 0.20          # >20% fewer items or categories -> refuse to write
 SUSPECT_LIMIT = 0.60       # >60% single-item move -> flags += "suspect"
 RENAME_SIMILARITY = 0.90   # normalized-name similarity for rename candidates
+RENAME_MAX_PAIRS = 2000    # per category; above this rename detection is skipped (O(gone x came))
 SUSPECT = "suspect"
 CSV_HEADER = ["ts", "id", "price"]
 
@@ -131,6 +132,15 @@ def check_guard(prev_latest: dict | None, result: coolpc.ParseResult) -> None:
         problems.append(f"分類數 {prev_cats} → {cur_cats}（-{1 - cur_cats / prev_cats:.0%}）")
     if problems:
         raise GuardError("比上次掉超過 20%：" + "；".join(problems))
+    # Same item count but most ids replaced: the id_key rule or coolpc's naming
+    # changed. Writing it would end every history and start a new one.
+    prev_ids = {i["id"] for i in prev_latest.get("items", [])}
+    if prev_ids:
+        cur_ids = {i.id for i in result.items}
+        gone = len(prev_ids - cur_ids)
+        if gone > len(prev_ids) * DROP_LIMIT:
+            raise GuardError(f"id 大量變動，疑似命名規則改變或頁面改版：上次在架的 {len(prev_ids)} 個 id 中"
+                             f"有 {gone} 個（{gone / len(prev_ids):.0%}）這次不見了")
 
 
 # -- diff --------------------------------------------------------------------
@@ -273,12 +283,29 @@ def detect_renames(prev_items: dict[str, dict], cur_items: list[dict], ts: str) 
     for c in came:
         by_cat.setdefault(c["category"], []).append(c)
 
-    candidates = []
+    gone_by_cat: dict[str, list[dict]] = {}
     for g in gone:
-        for c in by_cat.get(g["category"], []):
-            sim = name_similarity(g["name"], c["name"])
-            if sim >= RENAME_SIMILARITY:
-                candidates.append((sim, g, c))
+        gone_by_cat.setdefault(g["category"], []).append(g)
+
+    candidates = []
+    for cat, gs in gone_by_cat.items():
+        cs = by_cat.get(cat, [])
+        if len(gs) * len(cs) > RENAME_MAX_PAIRS:
+            print(f"WARNING: {cat} 有 {len(gs)} 筆下架 × {len(cs)} 筆新上架，超過 {RENAME_MAX_PAIRS} 組，"
+                  "略過改名偵測", file=sys.stderr)
+            continue
+        new_keys = [(c, coolpc.id_key(c["name"])) for c in cs]
+        for g in gs:
+            sm = difflib.SequenceMatcher(None)
+            sm.set_seq2(coolpc.id_key(g["name"]))  # seq2 is the cached side
+            for c, key in new_keys:
+                sm.set_seq1(key)
+                # cheap upper bounds first; ratio() only for plausible pairs
+                if sm.real_quick_ratio() < RENAME_SIMILARITY or sm.quick_ratio() < RENAME_SIMILARITY:
+                    continue
+                sim = sm.ratio()
+                if sim >= RENAME_SIMILARITY:
+                    candidates.append((sim, g, c))
     candidates.sort(key=lambda t: -t[0])
 
     out, used_old, used_new = [], set(), set()

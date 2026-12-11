@@ -253,6 +253,57 @@ def test_category_drop_over_20_percent_is_refused(tmp_path, result, base):
         update.build_update(update.load_state(tmp_path), nxt, T2)
 
 
+def _rename_all(result, share):
+    """Change the names (and so the ids) of the first `share` of the items, like an id_key rule change."""
+    n = int(len(result.items) * share)
+    for it in result.items[:n]:
+        it.name = it.name + " Ⅱ"
+        it.id = coolpc.make_id(it.name)
+    return result
+
+
+def test_mass_id_change_is_refused_quickly(tmp_path, result, base):
+    import time
+    run(tmp_path, result, T1)
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    nxt = _rename_all(copy.deepcopy(base), 0.8)
+    t0 = time.monotonic()
+    with pytest.raises(update.GuardError, match="id 大量變動"):
+        update.build_update(update.load_state(tmp_path), nxt, T2)
+    assert time.monotonic() - t0 < 2
+    assert before == {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+
+
+def test_id_change_up_to_20_percent_is_allowed(tmp_path, result, base):
+    run(tmp_path, result, T1)
+    nxt = _rename_all(copy.deepcopy(base), 0.19)
+    update.build_update(update.load_state(tmp_path), nxt, T2)
+
+
+def test_rename_detection_is_capped_and_fast(capsys, monkeypatch):
+    # 60 gone x 60 came in one category = 3600 pairs > cap: skipped with a warning
+    prev = {f"o{i}": {"id": f"o{i}", "name": f"舊品名 型號 {i:03d} 黑", "category": "C", "price": 100}
+            for i in range(60)}
+    cur = [{"id": f"n{i}", "name": f"舊品名 型號 {i:03d} 白", "category": "C", "price": 100} for i in range(60)]
+    assert update.detect_renames(prev, cur, T2) == []
+    assert "略過改名偵測" in capsys.readouterr().err
+    # under the cap it still pairs them
+    monkeypatch.setattr(update, "RENAME_MAX_PAIRS", 10_000)
+    found = update.detect_renames(prev, cur, T2)
+    assert len(found) == 60 and all(r["old_id"][1:] == r["new_id"][1:] for r in found)
+
+
+def test_rename_detection_large_category_under_cap_is_fast():
+    import time
+    prev = {f"o{i}": {"id": f"o{i}", "name": f"廠牌{i} 完全不同的品名 {i * 7919}", "category": "C", "price": 1}
+            for i in range(44)}
+    cur = [{"id": f"n{i}", "name": f"另一家{i} 型號 {i * 104729} 規格", "category": "C", "price": 1}
+           for i in range(44)]  # 1936 pairs, just under the cap
+    t0 = time.monotonic()
+    assert update.detect_renames(prev, cur, T2) == []
+    assert time.monotonic() - t0 < 1
+
+
 def test_empty_page_is_refused_even_on_first_run(tmp_path, result):
     result.items = []
     with pytest.raises(update.GuardError):
