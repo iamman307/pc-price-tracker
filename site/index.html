@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>零件價格追蹤</title>
 <link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0a66c2">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="零件價">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 </head>
 <body>
 <header>
@@ -31,7 +39,10 @@
   <ul id="list" class="list"></ul>
   <button id="more" class="more" type="button" hidden>顯示更多</button>
 </main>
-<footer><span id="updated"></span> · 資料來源：原價屋 coolpc.com.tw</footer>
+<footer>
+  <span id="updated"></span> · 資料來源：原價屋 coolpc.com.tw
+  <p class="install">加到主畫面：Android Chrome 選單 →「安裝應用程式」；iPhone Safari 分享 →「加入主畫面」</p>
+</footer>
 <script src="lib.js"></script>
 <script src="common.js"></script>
 <script src="app.js"></script>

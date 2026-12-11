@@ -6,6 +6,9 @@
 |---|---|---|
 | GitHub Issue | 不用（預設開啟） | 每筆降價開一個 Issue，label `price-alert`。GitHub 預設會寄 email 給 repo 擁有者（可在 GitHub 的 Settings → Notifications 調整）。 |
 | LINE | `LINE_CHANNEL_ACCESS_TOKEN`、`LINE_USER_ID` 兩個 repo secrets | 用 LINE 官方帳號 + Messaging API 推播給自己。同一次執行的多筆降價合併成**一則**訊息。沒設 secrets 就自動略過。 |
+| ntfy | `NTFY_TOPIC`（必要）、`NTFY_SERVER`（選填） | 手機裝 ntfy App 訂閱自己的主題就能收到推播，免費、不用註冊。同一次執行的多筆降價合併成**一則**。沒設 `NTFY_TOPIC` 就自動略過。見下方「3. 設定 ntfy」。 |
+
+三個管道共用 `data/alert_state.json`：同一品項 24 小時內只通知一次，任何一個管道送成功就算通知過。某個管道失敗只會在 log 留 warning，不會讓工作失敗。
 
 > LINE Notify 已在 2025 年 3 月 31 日停止服務，所以這裡改用 Messaging API 的 push message。
 
@@ -64,6 +67,53 @@ curl -X POST https://api.line.me/v2/bot/message/push \
   -H "Authorization: Bearer $LINE_CHANNEL_ACCESS_TOKEN" -H "Content-Type: application/json" \
   -d "{\"to\":\"$LINE_USER_ID\",\"messages\":[{\"type\":\"text\",\"text\":\"測試\"}]}"
 ```
+
+## 3. 設定 ntfy（選用）
+
+[ntfy](https://ntfy.sh/) 是開源的推播服務：手機 App 訂閱一個「主題（topic）」，任何人往這個主題發訊息，App 就會跳通知。
+
+> ⚠️ **安全提醒：ntfy.sh 的公開主題名稱就等於密碼。**
+> 任何知道主題名稱的人都能訂閱（看到你的通知）也能發送（假冒通知給你）。
+> - 請用**至少 20 字元的隨機名稱**，在自己電腦產生：
+>   ```sh
+>   python -c "import secrets;print('pcpt-'+secrets.token_urlsafe(16))"
+>   ```
+> - 主題名稱**不要**放進 repo、Issue、PR、commit 訊息或截圖，只放在 GitHub Secrets 和手機 App 裡。
+> - 程式送出的通知內容只有零件名稱、價格與目標價，不含任何個資；主題名稱放在 JSON 內容裡送出，不會出現在網址或 log。
+> - 如果不小心外流，換一個新名稱：App 取消訂閱舊的、訂閱新的，再更新 `NTFY_TOPIC` secret。
+
+### 3-1 產生主題名稱
+用上面的指令產生一串，例如 `pcpt-` 開頭、後面一串亂碼。先存在密碼管理器或記事本，等一下兩個地方要用。
+
+### 3-2 手機安裝 ntfy App 並訂閱
+1. 安裝 App：
+   - Android：Google Play 搜尋「ntfy」（開發者 Philipp C. Heckel），或從 F-Droid 安裝。
+   - iPhone：App Store 搜尋「ntfy」。
+2. 打開 App → 右下角「+」（iPhone 是右上角「+」）→ **Topic name** 貼上 3-1 的名稱。
+3. 伺服器保持預設 `ntfy.sh`（有自架伺服器才勾「Use another server」填自己的網址）→「Subscribe」。
+4. 第一次開啟時允許通知權限。Android 建議到系統設定把 ntfy 的「電池最佳化」關掉，通知才不會延遲。
+
+### 3-3 加到 GitHub repo secrets
+1. GitHub repo →「Settings」→「Secrets and variables」→「Actions」→「New repository secret」。
+2. Name `NTFY_TOPIC`，Value 貼 3-1 的主題名稱。
+3. （選填）自架 ntfy 伺服器才需要再加 `NTFY_SERVER`，例如 `https://ntfy.example.com`；不設就用 `https://ntfy.sh`。
+   iPhone 搭配自架伺服器時，伺服器要設定 `upstream-base-url` 才收得到即時通知（ntfy 官方文件有說明）；用 ntfy.sh 不需要。
+
+### 3-4 測試
+- 在自己電腦送一則測試通知（主題名稱只放在這一次的環境變數，不要寫進檔案）：
+
+  ```sh
+  NTFY_TOPIC='你的主題名稱' python -m scraper.notify --test-ntfy
+  ```
+
+  手機收到「零件價格追蹤：測試通知」就代表設定正確。沒設 `NTFY_TOPIC` 時會印出提示並 exit 1。
+- 再到「Actions」→「scrape」→「Run workflow」手動跑一次。有符合條件的品項時會收到「N 項零件降價」；
+  沒有的話可以暫時把某條規則的 `target` 調高來測，測完記得改回來。
+
+### 通知長相
+- 標題：「N 項零件降價」；內容每行一項：品名（超過 40 字會截短）＋現價＋目標價，最多 10 行，其餘寫「…還有 M 項」。
+- 點通知會打開網站（GitHub Pages）。
+- 有任何一項比前次價格跌 20% 以上時用較高的優先度（4），手機會比較明顯地提醒；其他時候是一般優先度（3）。
 
 ## 額度
 

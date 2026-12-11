@@ -16,6 +16,13 @@ whose secrets are missing is skipped silently.
 2. LINE Messaging API push (optional): all alerts of one run in ONE message to
    save the free quota. Needs ``LINE_CHANNEL_ACCESS_TOKEN`` and
    ``LINE_USER_ID``. HTTP 429 (quota / rate limit) is logged, never fatal.
+3. ntfy push (optional): all alerts of one run in ONE notification, sent as a
+   JSON publish to the server root. Needs ``NTFY_TOPIC``; ``NTFY_SERVER`` is
+   optional (default https://ntfy.sh). Failures are logged, never fatal.
+
+    python -m scraper.notify --test-ntfy     # send one test notification
+
+All channels share ``data/alert_state.json`` for the 24-hour dedupe.
 
 Exit codes: 0 ok (channel failures included), 1 bad watchlist or no data.
 """
@@ -43,6 +50,11 @@ LINE_PUSH_URL = "https://api.line.me/v2/bot/message/push"
 LINE_MAX_CHARS = 5000
 GITHUB_API = "https://api.github.com"
 HTTP_TIMEOUT = 20
+NTFY_DEFAULT_SERVER = "https://ntfy.sh"
+NTFY_MAX_LINES = 10
+NTFY_NAME_CHARS = 40
+NTFY_TAGS = ["chart_with_downwards_trend"]  # shown as 📉 by the ntfy apps
+NTFY_BIG_DROP = 0.20                        # >= 20% below the previous price -> priority 4
 
 
 class ConfigError(ValueError):
@@ -204,6 +216,32 @@ def line_text(alerts: list[Alert]) -> str:
     return text
 
 
+def short_name(name: str, limit: int = NTFY_NAME_CHARS) -> str:
+    return name if len(name) <= limit else name[: limit - 1] + "…"
+
+
+def drop_ratio(item: dict) -> float | None:
+    prev, now = item.get("prev_price"), item.get("price")
+    if not prev or now is None or prev <= 0:
+        return None
+    return (prev - now) / prev
+
+
+def ntfy_payload(alerts: list[Alert], topic: str) -> dict:
+    """One JSON publish for the whole run (title/message in the body, not headers)."""
+    lines = [f"{short_name(a.item['name'])} ${a.item['price']:,}（目標 ${a.watch.target:,}）"
+             for a in alerts[:NTFY_MAX_LINES]]
+    if len(alerts) > NTFY_MAX_LINES:
+        lines.append(f"…還有 {len(alerts) - NTFY_MAX_LINES} 項")
+    big = any((drop_ratio(a.item) or 0) >= NTFY_BIG_DROP for a in alerts)
+    body = {"topic": topic, "title": f"{len(alerts)} 項零件降價", "message": "\n".join(lines),
+            "tags": list(NTFY_TAGS), "priority": 4 if big else 3}
+    url = site_url()
+    if url:
+        body["click"] = url
+    return body
+
+
 # -- channels ----------------------------------------------------------------
 
 class GitHubIssues:
@@ -276,11 +314,44 @@ class LinePush:
         return []
 
 
+class NtfyPush:
+    name = "ntfy"
+
+    def __init__(self, session, topic: str | None, server: str | None = None):
+        self.s = session
+        self.topic = (topic or "").strip()
+        self.server = ((server or "").strip() or NTFY_DEFAULT_SERVER).rstrip("/")
+
+    def available(self) -> bool:
+        return bool(self.topic)
+
+    def publish(self, body: dict) -> bool:
+        # the topic is a secret: it goes in the JSON body only, never in logs or URLs
+        try:
+            r = self.s.post(self.server, json=body, timeout=HTTP_TIMEOUT,
+                            headers={"Content-Type": "application/json"})
+        except Exception as e:  # noqa: BLE001
+            warn(f"ntfy 推播失敗：{type(e).__name__}")
+            return False
+        if 200 <= r.status_code < 300:
+            return True
+        hint = "（請求太頻繁，稍後會再試）" if r.status_code == 429 else ""
+        warn(f"ntfy 推播失敗：HTTP {r.status_code}{hint}")
+        return False
+
+    def send(self, alerts: list[Alert]) -> list[Alert]:
+        if self.publish(ntfy_payload(alerts, self.topic)):
+            print(f"ntfy：已推播 1 則（{len(alerts)} 筆）")
+            return list(alerts)
+        return []
+
+
 def default_channels(session) -> list:
     env = os.environ
     return [
         GitHubIssues(session, env.get("GITHUB_TOKEN"), env.get("GITHUB_REPOSITORY")),
         LinePush(session, env.get("LINE_CHANNEL_ACCESS_TOKEN"), env.get("LINE_USER_ID")),
+        NtfyPush(session, env.get("NTFY_TOPIC"), env.get("NTFY_SERVER")),
     ]
 
 
@@ -317,7 +388,7 @@ def run(data_dir: Path, watchlist_path: Path, now: str, channels: list,
     if dry_run or not alerts:
         return alerts, [], False
     if not any(ch.available() for ch in channels):
-        warn("沒有可用的通知管道（缺 GITHUB_TOKEN 與 LINE secrets），不記錄狀態")
+        warn("沒有可用的通知管道（缺 GITHUB_TOKEN、LINE 與 ntfy secrets），不記錄狀態")
         return alerts, [], False
 
     delivered = dispatch(alerts, channels)
@@ -328,6 +399,27 @@ def run(data_dir: Path, watchlist_path: Path, now: str, channels: list,
     return alerts, delivered, False
 
 
+def send_test_ntfy(session, env=None) -> int:
+    """Send one test notification. Exit 1 when NTFY_TOPIC is missing or sending fails."""
+    env = os.environ if env is None else env
+    ch = NtfyPush(session, env.get("NTFY_TOPIC"), env.get("NTFY_SERVER"))
+    if not ch.available():
+        print("缺少 NTFY_TOPIC：請先設定環境變數，例如\n"
+              "  NTFY_TOPIC=你的主題名稱 python -m scraper.notify --test-ntfy\n"
+              "（主題名稱就是密碼，不要寫進檔案或 commit）", file=sys.stderr)
+        return 1
+    body = {"topic": ch.topic, "title": "零件價格追蹤：測試通知",
+            "message": "收到這則代表 ntfy 設定成功。之後有零件跌破目標價會在這裡通知你。",
+            "tags": ["white_check_mark"], "priority": 3}
+    url = site_url()
+    if url:
+        body["click"] = url
+    if ch.publish(body):
+        print(f"ntfy：測試通知已送出（伺服器 {ch.server}）")
+        return 0
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m scraper.notify", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -335,9 +427,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--watchlist", default="config/watchlist.yml", type=Path)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--now", help="override timestamp (ISO8601), for tests")
+    ap.add_argument("--test-ntfy", action="store_true",
+                    help="send one test notification to NTFY_TOPIC and exit")
     args = ap.parse_args(argv)
 
     import requests
+
+    if args.test_ntfy:
+        return send_test_ntfy(requests.Session())
 
     try:
         alerts, delivered, written = run(args.data_dir, args.watchlist, args.now or now_ts(),
