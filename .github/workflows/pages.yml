@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "VERSION"
       - ".github/workflows/pages.yml"
   # scrape 用 GITHUB_TOKEN 推的 commit 不會觸發 push 事件，所以接在 scrape 後面跑
   workflow_run:
@@ -41,6 +42,14 @@ jobs:
           cp -R site/. _site/
           if [ -d data ]; then cp -R data/. _site/data/; fi
           rm -f _site/data/README.md _site/data/alert_state.json _site/data/index/state.json
+
+      - name: Stamp the service worker with VERSION
+        # 快取名稱 pcpt-v{VERSION} 只由 VERSION 檔決定，不在 sw.js 手動維護
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::VERSION 格式錯誤：$VERSION"; exit 1; }
+          sed -i "s/__PCPT_VERSION__/${VERSION}/" _site/sw.js
+          grep -q "const VERSION = \"${VERSION}\";" _site/sw.js || { echo "::error::sw.js 版本字串沒有寫入"; exit 1; }
 
       - uses: actions/configure-pages@v5
 

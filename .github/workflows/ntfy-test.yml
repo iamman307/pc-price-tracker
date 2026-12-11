@@ -1,0 +1,35 @@
+name: ntfy-test
+
+# 手動送一則 ntfy 測試通知（手機上也能按）：Actions → ntfy-test → Run workflow。
+# 缺 NTFY_TOPIC secret 時 job 會失敗，log 會提示「請先設定 NTFY_TOPIC」。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ntfy-test
+  cancel-in-progress: false
+
+jobs:
+  ntfy-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Send ntfy test notification
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_SERVER: ${{ secrets.NTFY_SERVER }}
+          # Actions 本來就提供 GITHUB_REPOSITORY（GITHUB_* 預設變數不能在 env 覆寫），
+          # notify 用它組出 Pages 網址，讓測試通知點下去能開網站。
+        run: python -m scraper.notify --test-ntfy

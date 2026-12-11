@@ -18,6 +18,9 @@ nav { display: flex; gap: 1rem; font-size: .9rem; }
 nav a[aria-current="page"] { color: var(--fg); font-weight: 600; }
 main { padding: .8rem; max-width: 960px; margin: 0 auto; }
 footer { color: var(--muted); font-size: .8rem; padding: 1rem .8rem 2rem; text-align: center; }
+footer .install { margin: .4rem 0 0; font-size: .75rem; }
+.offline { margin: .4rem 0 0; padding: .35rem .6rem; border-radius: .4rem; font-size: .82rem;
+           color: var(--sale); background: var(--card); border: 1px solid currentColor; }
 .controls { display: grid; gap: .5rem; grid-template-columns: 1fr; margin-bottom: .6rem; }
 .controls input, .controls select { width: 100%; font: inherit; padding: .55rem .6rem; border-radius: .5rem;
   border: 1px solid var(--line); background: var(--card); color: var(--fg); }

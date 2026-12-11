@@ -253,7 +253,7 @@ def test_missing_latest_is_config_error(tmp_path):
 
 def test_main_exit_codes(data, tmp_path, monkeypatch):
     d, wl = data
-    for k in ("GITHUB_TOKEN", "LINE_CHANNEL_ACCESS_TOKEN", "LINE_USER_ID"):
+    for k in ("GITHUB_TOKEN", "LINE_CHANNEL_ACCESS_TOKEN", "LINE_USER_ID", "NTFY_TOPIC"):
         monkeypatch.delenv(k, raising=False)
     out = tmp_path / "out"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))

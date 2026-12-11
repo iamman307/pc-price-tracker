@@ -36,7 +36,20 @@ mkdir -p /tmp/www && cp -R site/. /tmp/www/ && cp -R data /tmp/www/data && pytho
 ## 降價通知
 
 編輯 `config/watchlist.yml`。預設開 GitHub Issue（label `price-alert`，GitHub 會寄 email），
-也可以加 LINE 推播，設定步驟見 [`docs/NOTIFY.md`](docs/NOTIFY.md)。
+也可以加 LINE 或 ntfy 手機推播，設定步驟見 [`docs/NOTIFY.md`](docs/NOTIFY.md)。
+
+ntfy 設好 `NTFY_TOPIC` secret 後，可以在「Actions → ntfy-test → Run workflow」送一則測試通知（手機上也能按）。
+
+## 安裝成手機 App（PWA）
+
+網站可以「加到主畫面」，之後像 App 一樣全螢幕開啟，離線時也能看上次載入的資料（畫面頂端會標示資料時間）。
+
+- Android Chrome：開網站 → 右上角選單 →「安裝應用程式」（或「加到主畫面」）。
+- iPhone Safari：開網站 → 下方「分享」→「加入主畫面」。
+
+價格資料一律先從網路抓（4 秒沒回應或離線才用手機裡的快取），網頁本體則先用快取、背景更新。
+快取名稱 `pcpt-v{VERSION}` 由 `pages.yml` 部署時從 `VERSION` 檔寫進 `sw.js`，升版後舊快取會自動清掉。
+圖示用 `scripts/make_icons.py` 產生（`pip install -r requirements-dev.txt`）。
 
 ## 配單估價
 

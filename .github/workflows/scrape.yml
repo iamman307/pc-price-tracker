@@ -54,6 +54,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_SERVER: ${{ secrets.NTFY_SERVER }}
         run: python -m scraper.notify
 
       - name: Commit data (only when something changed)

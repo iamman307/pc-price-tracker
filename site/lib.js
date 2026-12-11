@@ -194,6 +194,20 @@
     return String(v);
   };
 
+  /**
+   * Banner text when data came from the offline cache (see sw.js).
+   * reason: "offline" | "timeout" | "error"; dataAt: the data's own fetch time
+   * (ms) if the page knows it, else cachedAt: when the copy was downloaded.
+   */
+  PT.staleNotice = (reason, dataAt, cachedAt) => {
+    const when = dataAt != null && isFinite(dataAt) ? PT.fmtDate(dataAt, true) + " 的資料"
+      : cachedAt != null && isFinite(cachedAt) ? PT.fmtDate(cachedAt, true) + " 存下的資料"
+        : "先前存下的資料";
+    if (reason === "timeout") return "網路回應太慢，先顯示 " + when + "（價格可能不是最新）";
+    if (reason === "error") return "暫時連不上網站，顯示的是 " + when + "（價格可能不是最新）";
+    return "目前離線，顯示的是 " + when;
+  };
+
   /** sort helpers for the list */
   PT.sorters = {
     page: null,
