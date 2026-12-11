@@ -1,0 +1,119 @@
+/* Pure helpers shared by the pages; also loaded by tests/js under Node. */
+(function (root) {
+  "use strict";
+  const DAY = 86400000;
+  const PT = {};
+
+  PT.normalize = (s) => String(s || "").normalize("NFKC").toLowerCase();
+
+  /** every whitespace-separated term must appear in the item name */
+  PT.matchQuery = (item, query) => {
+    const terms = PT.normalize(query).split(/\s+/).filter(Boolean);
+    if (!terms.length) return true;
+    const name = PT.normalize(item.name);
+    return terms.every((t) => name.includes(t));
+  };
+
+  PT.trend = (item) => {
+    if (item.prev_price == null || item.prev_price === item.price) return null;
+    return item.price > item.prev_price ? "up" : "down";
+  };
+
+  PT.isSale = (item) => (item.flags || []).some((f) => f.startsWith("下殺"));
+  PT.isSuspect = (item) => (item.flags || []).includes("suspect");
+
+  PT.fmtPrice = (n) => (n == null ? "—" : "$" + Number(n).toLocaleString("en-US"));
+
+  PT.fmtPct = (x) => {
+    if (x == null || !isFinite(x)) return "—";
+    const p = (x * 100).toFixed(1);
+    return (x > 0 ? "+" : "") + p + "%";
+  };
+
+  PT.fmtDate = (ms, withTime) => {
+    const opt = { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" };
+    if (withTime) Object.assign(opt, { hour: "2-digit", minute: "2-digit", hour12: false });
+    return new Date(ms).toLocaleString("zh-TW", opt);
+  };
+
+  /** "ts,id,price" CSV -> [{ts, t, id, price}] (header skipped, blank lines ignored) */
+  PT.parseCsv = (text) => {
+    const out = [];
+    const lines = String(text || "").split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line || (i === 0 && line.startsWith("ts,"))) continue;
+      const [ts, id, price] = line.split(",");
+      const t = Date.parse(ts);
+      const p = Number(price);
+      if (!id || !isFinite(t) || !isFinite(p)) continue;
+      out.push({ ts, t, id, price: p });
+    }
+    return out;
+  };
+
+  /** price points of one item, oldest first */
+  PT.seriesFor = (rows, id) =>
+    rows.filter((r) => r.id === id).map((r) => ({ t: r.t, price: r.price })).sort((a, b) => a.t - b.t);
+
+  /** price in effect at time t (last point at or before t), or null */
+  PT.priceAt = (series, t) => {
+    let found = null;
+    for (const p of series) {
+      if (p.t <= t) found = p;
+      else break;
+    }
+    return found;
+  };
+
+  /**
+   * Historical min/max (first time reached) and change over the last `days`.
+   * If the item is younger than `days`, the change is measured from its first
+   * price and `partial` is true.
+   */
+  PT.stats = (series, nowMs, days = 30) => {
+    if (!series.length) return null;
+    let min = series[0], max = series[0];
+    for (const p of series) {
+      if (p.price < min.price) min = p;
+      if (p.price > max.price) max = p;
+    }
+    const cur = series[series.length - 1];
+    const since = nowMs - days * DAY;
+    let base = PT.priceAt(series, since);
+    let partial = false;
+    if (!base) {
+      base = series[0];
+      partial = true;
+    }
+    return {
+      current: cur.price,
+      min: min.price, minAt: min.t,
+      max: max.price, maxAt: max.t,
+      change: { from: base.price, to: cur.price, pct: (cur.price - base.price) / base.price,
+                since: partial ? base.t : since, partial },
+    };
+  };
+
+  /** uPlot data for a stepped line, extended to `nowMs` so the last step is visible */
+  PT.stepData = (series, nowMs) => {
+    const xs = series.map((p) => p.t / 1000);
+    const ys = series.map((p) => p.price);
+    if (series.length && nowMs / 1000 > xs[xs.length - 1]) {
+      xs.push(nowMs / 1000);
+      ys.push(ys[ys.length - 1]);
+    }
+    return [xs, ys];
+  };
+
+  /** sort helpers for the list */
+  PT.sorters = {
+    page: null,
+    priceAsc: (a, b) => a.price - b.price,
+    priceDesc: (a, b) => b.price - a.price,
+    recent: (a, b) => String(b.changed_at || "").localeCompare(String(a.changed_at || "")),
+  };
+
+  if (typeof module === "object" && module.exports) module.exports = PT;
+  else root.PT = PT;
+})(this);

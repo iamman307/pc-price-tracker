@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>價格走勢｜零件價格追蹤</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>原價屋零件價格追蹤</h1>
+  <nav>
+    <a href="index.html">價格</a>
+  </nav>
+</header>
+<main>
+  <p id="status" class="status" hidden></p>
+  <section id="detail" hidden>
+    <p class="title" id="name"></p>
+    <p class="sub" id="cat"></p>
+    <div class="stats">
+      <div class="stat"><div class="k">現價</div><div class="v" id="now"></div><div class="s" id="nowSub"></div></div>
+      <div class="stat"><div class="k">歷史最低</div><div class="v down" id="min"></div><div class="s" id="minAt"></div></div>
+      <div class="stat"><div class="k">歷史最高</div><div class="v up" id="max"></div><div class="s" id="maxAt"></div></div>
+      <div class="stat"><div class="k" id="chgLabel">30 日漲跌</div><div class="v" id="chg"></div><div class="s" id="chgSub"></div></div>
+    </div>
+    <div id="chart"></div>
+    <p class="note">只記錄價格變動；歷史從本專案開始抓取當天起算。</p>
+    <h2 class="sub">價格變動紀錄</h2>
+    <table>
+      <thead><tr><th>時間</th><th class="num">價格</th><th class="num">變動</th></tr></thead>
+      <tbody id="history"></tbody>
+    </table>
+  </section>
+</main>
+<footer><span id="updated"></span> · 資料來源：原價屋 coolpc.com.tw</footer>
+<script src="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js"></script>
+<script src="lib.js"></script>
+<script src="common.js"></script>
+<script src="item.js"></script>
+</body>
+</html>

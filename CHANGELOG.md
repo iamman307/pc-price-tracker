@@ -2,6 +2,20 @@
 
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本採 [SemVer](https://semver.org/lang/zh-TW/)。
 
+## [0.3.0] - 2026-12-11
+### Added
+- `site/`：純 HTML/CSS/vanilla JS，無 build；手機優先、繁中介面、跟隨系統深色模式。
+  - 首頁 `index.html`：搜尋框即時過濾（NFKC、不分大小寫、多個關鍵字都要符合）、分類下拉、排序（原價屋順序／價格／最近變動）；
+    清單顯示品名、現價、前次價、漲跌箭頭（▲紅漲 ▼綠跌）、「下殺」與「待確認」（suspect）標記；每次顯示 100 筆，可「顯示更多」；
+    搜尋條件寫進網址，可直接分享。
+  - 品項頁 `item.html?id=`：讀該分類 CSV，用 uPlot（jsdelivr CDN，固定 1.6.32）畫階梯線並延伸到現在，標出歷史最低／最高；
+    顯示現價、歷史最低／最高（含日期）、30 日漲跌（上架不滿 30 天改顯示「上架以來」）與價格變動紀錄表；已下架品項從 `items.json` 找回。
+  - `lib.js`：不碰 DOM 的計算函式（CSV 解析、統計、搜尋、格式化），可在 Node 下測試。
+- `.github/workflows/pages.yml`：把 `site/` 與 `data/` 組成 `_site/` 部署到 GitHub Pages（`actions/deploy-pages`；
+  `permissions: pages: write, id-token: write, contents: read`）。觸發：main 上 `site/**` 變動、`scrape` 成功完成後（`workflow_run`）、手動。
+- 測試：`tests/js/lib.test.js`（`node --test`，由 pytest 呼叫；沒有 node 時 skip）、`tests/test_site.py`（頁面引用的檔案存在、
+  CDN 只用 jsdelivr 且固定版本、`lang`／viewport、沒有 ES module／build）。
+
 ## [0.2.0] - 2026-12-11
 ### Added
 - `python -m scraper.update`：抓取（1 個 request）→ 解析 → 與 `data/latest.json` 比對 → 寫入 `data/`：
