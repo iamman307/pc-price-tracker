@@ -45,7 +45,7 @@
       match: '(?=.*(華碩|ASUS))(?=.*A31)'
     - part: 電源
       label: SilverStone 1200W 白金
-      category: '電源'
+      category: '電源供應器'   # 只寫 '電源' 也會抓到「CASE 機殼(+電源)」
       match: '(?=.*(銀欣|SilverStone))(?=.*1200W)(?=.*白金)'
     - part: 散熱器
       label: Thermalright Burst Assassin 120

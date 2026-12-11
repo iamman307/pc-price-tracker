@@ -122,6 +122,31 @@
     return [xs, ys];
   };
 
+  /** builds_history.csv row complete? (rows from before the `complete` column: all parts found) */
+  PT.rowComplete = (r) => {
+    if (r.complete === "true" || r.complete === true) return true;
+    if (r.complete === "false" || r.complete === false) return false;
+    return r.parts_found === r.parts_total;
+  };
+
+  /** uPlot data for a build's daily totals: [xs, complete totals, incomplete totals] (null = gap) */
+  PT.buildChartData = (rows) => {
+    const sorted = rows.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const xs = sorted.map((r) => Date.parse(r.date + "T12:00:00+08:00") / 1000);
+    const full = sorted.map((r) => (PT.rowComplete(r) ? r.total : null));
+    const part = sorted.map((r) => (PT.rowComplete(r) ? null : r.total));
+    return [xs, full, part];
+  };
+
+  /** headline for an incomplete build quote, or null when every part was found */
+  PT.buildShortfall = (b) => {
+    if (b.complete !== false) return null;
+    const missing = (b.missing && b.missing.length ? b.missing
+      : (b.parts || []).filter((p) => !p.found).map((p) => p.part)).join("、");
+    return `已找到 ${b.parts_found}/${b.parts_total} 項，合計 ${PT.fmtPrice(b.total)}` +
+      `（缺：${missing}${b.purchase_total ? "，無法與當初比較" : ""}）`;
+  };
+
   /** sort helpers for the list */
   PT.sorters = {
     page: null,

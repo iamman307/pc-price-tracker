@@ -32,18 +32,21 @@
       box.replaceChildren(el("p", { class: "note", text: rows.length ? "圖表元件載入失敗。" : "還沒有歷史資料。" }));
       return;
     }
-    const xs = rows.map((r) => Date.parse(r.date + "T12:00:00+08:00") / 1000);
-    const ys = rows.map((r) => r.total);
+    // incomplete days go in their own series: a missing part must not read as a price drop
+    const data = PT.buildChartData(rows);
     const muted = css("--muted"), line = css("--line");
     const axis = { stroke: muted, grid: { stroke: line }, ticks: { stroke: line } };
     const plot = new uPlot({
       width: box.clientWidth || 320, height: 220,
       tzDate: (ts) => uPlot.tzDate(new Date(ts * 1000), "Asia/Taipei"),
       axes: [axis, Object.assign({}, axis, { size: 70, values: (u, v) => v.map((n) => PT.fmtPrice(n)) })],
-      series: [{}, { label: "配單總價", stroke: css("--accent"), width: 2, points: { show: rows.length < 40 },
-                     value: (u, v) => PT.fmtPrice(v) }],
+      series: [{},
+        { label: "配單總價", stroke: css("--accent"), width: 2, points: { show: rows.length < 40 },
+          value: (u, v) => (v == null ? "—" : PT.fmtPrice(v)) },
+        { label: "缺件時（不可比）", stroke: muted, width: 1, dash: [4, 4], points: { show: true },
+          value: (u, v) => (v == null ? "—" : PT.fmtPrice(v)) }],
       cursor: { drag: { x: false, y: false } },
-    }, [xs, ys], box);
+    }, data, box);
     let t;
     window.addEventListener("resize", () => {
       clearTimeout(t);
@@ -52,25 +55,27 @@
   }
 
   function card(b, history) {
-    const missing = b.parts_total - b.parts_found;
+    const shortfall = PT.buildShortfall(b);
     const diffCls = b.diff > 0 ? "up" : b.diff < 0 ? "down" : "";
     const chart = el("div", { class: "chart" });
     const node = el("section", { class: "build" },
       el("h2", { class: "title" }, b.name),
+      shortfall ? el("p", { class: "shortfall" }, shortfall) : null,
       el("div", { class: "stats" },
-        el("div", { class: "stat" }, el("div", { class: "k" }, "現在重組價"),
+        el("div", { class: "stat" }, el("div", { class: "k" }, shortfall ? "已找到零件合計" : "現在重組價"),
           el("div", { class: "v" }, PT.fmtPrice(b.total)),
-          el("div", { class: "s" }, missing ? `不含 ${missing} 個已無貨零件` : `${b.parts_total} 個零件`)),
+          el("div", { class: "s" }, shortfall ? `${b.parts_found}/${b.parts_total} 項，不是完整價格`
+            : `${b.parts_total} 個零件`)),
         b.purchase_total ? el("div", { class: "stat" }, el("div", { class: "k" }, "當初購入"),
           el("div", { class: "v" }, PT.fmtPrice(b.purchase_total)),
           el("div", { class: "s" }, b.purchased || "")) : null,
         b.diff != null ? el("div", { class: "stat" }, el("div", { class: "k" }, "差額"),
           el("div", { class: "v " + diffCls }, (b.diff > 0 ? "+" : "") + PT.fmtPrice(b.diff).replace("$-", "-$")),
-          el("div", { class: "s" }, PT.fmtPct(b.pct) + (missing ? "（僅供參考）" : ""))) : null),
+          el("div", { class: "s" }, PT.fmtPct(b.pct))) : null),
       el("table", { class: "parts" },
         el("thead", null, el("tr", null, el("th", null, "零件"), el("th", { class: "num" }, "現價"))),
         el("tbody", null, b.parts.map(partRow))),
-      el("h3", { class: "sub" }, "配單總價走勢（每天一筆）"),
+      el("h3", { class: "sub" }, "配單總價走勢（每天一筆；虛線是缺件的日子，總價偏低、不能比）"),
       chart);
     return { node, chart, rows: history.filter((r) => r.build === b.id) };
   }

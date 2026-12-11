@@ -8,14 +8,18 @@
   Kingston NV3 2TB／ASUS DUAL RTX 4060 Ti 8G／ASUS A31／SilverStone 1200W 白金／Thermalright Burst Assassin 120，購入總價 NT$38,467）。
   零件規則寫法同 watchlist（`id` 或 `match`，可加 `category`／`group`），另有 `qty`。
 - `python -m scraper.builds`：每個零件取符合品項的最低價；找不到時標「原價屋已無此品項」，並以名稱相似度列出同分類最接近的 3 筆。
-  輸出 `data/builds.json`（各零件現價、合計、與購入價差額與百分比、是否完整），
-  以及 `data/builds_history.csv`（`date,build,total,parts_found,parts_total`，每台每天一筆，同一天以最後一次為準）。
-- `site/builds.html`：各零件現價（連到走勢頁）、合計、與當初差額／百分比（有零件缺貨時註明「僅供參考」）、
-  缺貨零件的替代建議、配單總價走勢圖。各頁導覽加上「配單」。
+  輸出 `data/builds.json`（各零件現價、合計、是否完整、缺哪些零件 `missing`、與購入價差額與百分比），
+  以及 `data/builds_history.csv`（`date,build,total,parts_found,parts_total,complete`，每台每天一筆，同一天以最後一次為準；
+  舊資料沒有 `complete` 欄時依 `parts_found == parts_total` 補上）。
+  - 有零件找不到時，合計只是「已找到零件」的加總，**不計算**與購入價的差額／百分比（`diff`、`pct` 為 `null`），
+    以免缺件看起來像降價。
+- `site/builds.html`：各零件現價（連到走勢頁）、合計、與當初差額／百分比、缺貨零件的替代建議、配單總價走勢圖。各頁導覽加上「配單」。
+  - 缺件時改顯示「已找到 6/8 項，合計 $42,128（缺：顯示卡、電源，無法與當初比較）」，不顯示差額。
+  - 走勢圖把缺件的日子畫成另一條虛線「缺件時（不可比）」，不會和完整報價連成一條線。
 - `scrape.yml` 在資料更新後執行估價（`continue-on-error`），估價結果有變也會 commit。
-- `lib.js`：`PT.parseTable()`。
+- `lib.js`：`PT.parseTable()`、`PT.rowComplete()`、`PT.buildChartData()`、`PT.buildShortfall()`。
 - 測試：設定檔驗證、預設配單規則對 fixture 真實品名的比對（CPU／記憶體／SSD）與其他零件的典型品名、缺貨替代清單、
-  數量與最低價、每日歷史覆寫、CLI。
+  數量與最低價、缺件時不算差額、搭機價不列入、每日歷史覆寫與 `complete` 欄（含舊資料補欄）、前端缺件標題與走勢圖分線、CLI。
 
 ## [0.4.0] - 2026-12-11
 ### Added

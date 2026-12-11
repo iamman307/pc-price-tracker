@@ -57,5 +57,7 @@ td.num, th.num { text-align: right; }
 .build .k, td .k { color: var(--muted); font-size: .75rem; }
 .parts td { vertical-align: top; }
 .alts { margin: .2rem 0 0; padding-left: 1.1rem; font-size: .85rem; }
+.shortfall { margin: .4rem 0 0; padding: .5rem .7rem; border-radius: .6rem; background: var(--card);
+  border-left: 3px solid var(--up); font-size: .9rem; }
 .chart { width: 100%; min-height: 220px; }
 code { font-size: .85em; }

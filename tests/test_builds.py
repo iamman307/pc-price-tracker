@@ -109,8 +109,11 @@ def test_quote_with_missing_parts_lists_closest_alternatives(my_build, items):
     assert q["complete"] is False
     assert q["parts_found"] == 2 and q["parts_total"] == 8
     assert q["total"] == by_part["CPU"]["subtotal"] + by_part["記憶體"]["subtotal"]
-    assert q["diff"] == q["total"] - 38467
-    assert q["pct"] == round(q["diff"] / 38467, 4)
+    # incomplete: a partial total must not be compared with the full purchase price
+    assert q["diff"] is None and q["pct"] is None
+    assert q["missing"] == ["主機板", "SSD", "顯示卡", "機殼", "電源", "散熱器"]
+    assert builds.summary(q) == (f"已找到 2/8 項，合計 ${q['total']:,}"
+                                 "（缺：主機板、SSD、顯示卡、機殼、電源、散熱器，無法與當初比較）")
 
 
 def test_quote_complete_uses_cheapest_and_qty():
@@ -123,6 +126,31 @@ def test_quote_complete_uses_cheapest_and_qty():
     assert q["complete"] and q["total"] == 500 and q["parts"][0]["item"]["id"] == "b"
     assert q["parts"][0]["matches"] == 2
     assert (q["diff"], q["pct"]) == (-500, -0.5)
+    assert q["missing"] == []
+    assert builds.summary(q) == "$500，比當初 -500（-50.0%）"
+
+
+def test_quote_incomplete_has_no_diff_even_if_total_is_lower():
+    b = builds.Build(id="t", name="t", purchase_total=42000, parts=[
+        builds.Part(part="CPU", label="x", rule=builds.Rule.from_dict({"match": "cpu"})),
+        builds.Part(part="顯示卡", label="RTX 5070", rule=builds.Rule.from_dict({"match": "rtx"})),
+        builds.Part(part="電源", label="850W", rule=builds.Rule.from_dict({"match": "850w"})),
+    ])
+    q = builds.quote(b, [{"id": "a", "name": "CPU A", "category": "c", "group": "", "price": 9000}])
+    assert q["complete"] is False and q["total"] == 9000
+    assert (q["diff"], q["pct"]) == (None, None)
+    assert q["missing"] == ["顯示卡", "電源"]
+    assert builds.summary(q) == "已找到 1/3 項，合計 $9,000（缺：顯示卡、電源，無法與當初比較）"
+    b.purchase_total = None
+    assert builds.summary(builds.quote(b, [])) == "已找到 0/3 項，合計 $0（缺：CPU、顯示卡、電源）"
+
+
+def test_builds_rules_skip_bundle_prices_unless_asked(items):
+    b = builds.Build(id="t", name="t", parts=[
+        builds.Part(part="CPU", label="R5 5600X", rule=builds.Rule.from_dict({"match": "R5 5600X"}))])
+    assert builds.quote(b, items)["total"] == 4890          # 3990 ~搭機價~ skipped
+    b.parts[0].rule = builds.Rule.from_dict({"match": "R5 5600X", "include_bundle": True})
+    assert builds.quote(b, items)["total"] == 3990
 
 
 # -- history ------------------------------------------------------------------
@@ -136,7 +164,19 @@ def test_history_one_row_per_build_per_day():
     h = builds.update_history(h, "2026-12-12", q)   # next day: appended
     rows = list(csv.DictReader(io.StringIO(h)))
     assert [(r["date"], r["total"]) for r in rows] == [("2026-12-11", "90"), ("2026-12-12", "80")]
-    assert h.splitlines()[0] == "date,build,total,parts_found,parts_total"
+    assert h.splitlines()[0] == "date,build,total,parts_found,parts_total,complete"
+    assert {r["complete"] for r in rows} == {"true"}
+
+
+def test_history_marks_incomplete_days_and_migrates_old_rows():
+    old = ("date,build,total,parts_found,parts_total\n"
+           "2026-12-09,my-2025,42500,8,8\n"
+           "2026-12-10,my-2025,30000,6,8\n")
+    q = [{"id": "my-2025", "total": 35000, "parts_found": 7, "parts_total": 8}]
+    h = builds.update_history(old, "2026-12-11", q)
+    rows = list(csv.DictReader(io.StringIO(h)))
+    assert [(r["date"], r["complete"]) for r in rows] == [
+        ("2026-12-09", "true"), ("2026-12-10", "false"), ("2026-12-11", "false")]
 
 
 def test_run_writes_files_and_reports_change(tmp_path, items, monkeypatch):

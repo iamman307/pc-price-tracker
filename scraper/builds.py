@@ -8,9 +8,16 @@ For every part the cheapest item matching its rule is used. When nothing
 matches, the part is reported as "原價屋已無此品項" together with the 3 items
 of the same category whose names are closest to the part's ``label``.
 
+A build with a missing part is *incomplete*: its ``total`` only adds up the
+parts that were found, so ``diff``/``pct`` against the purchase price are left
+``null`` (comparing a partial total with the full purchase price would look
+like a price drop).
+
 ``builds_history.csv`` keeps one row per build per day (Asia/Taipei date):
-``date,build,total,parts_found,parts_total``. A later run on the same day
-replaces that day's row, so the file always holds the day's last quote.
+``date,build,total,parts_found,parts_total,complete``. A later run on the same
+day replaces that day's row, so the file always holds the day's last quote.
+Rows written before the ``complete`` column existed get it filled in from
+``parts_found == parts_total``.
 
 Exit codes: 0 ok, 1 bad config or no data.
 """
@@ -33,7 +40,7 @@ from scraper.match import Rule, RuleError, nfkc
 from scraper.update import _atomic_write, _dump_json, _gh_output, now_ts
 
 ALTERNATIVES = 3
-HISTORY_HEADER = ["date", "build", "total", "parts_found", "parts_total"]
+HISTORY_HEADER = ["date", "build", "total", "parts_found", "parts_total", "complete"]
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 
@@ -154,27 +161,48 @@ def quote(build: Build, items: list[dict]) -> dict:
     complete = found == len(build.parts)
     out = {"id": build.id, "name": build.name, "purchased": build.purchased,
            "purchase_total": build.purchase_total, "total": total, "complete": complete,
-           "parts_found": found, "parts_total": len(build.parts), "diff": None, "pct": None,
+           "parts_found": found, "parts_total": len(build.parts),
+           "missing": [p["part"] for p in parts if not p["found"]], "diff": None, "pct": None,
            "parts": parts}
-    if build.purchase_total:
+    # a partial total is not comparable with what the whole build cost
+    if build.purchase_total and complete:
         out["diff"] = total - build.purchase_total
         out["pct"] = round(out["diff"] / build.purchase_total, 4)
     return out
 
 
+def summary(q: dict) -> str:
+    """One line for the CLI, e.g. 已找到 6/8 項，合計 $42,128（缺：顯示卡、電源，無法與當初比較）."""
+    if not q["complete"]:
+        tail = "，無法與當初比較" if q.get("purchase_total") else ""
+        return (f"已找到 {q['parts_found']}/{q['parts_total']} 項，合計 ${q['total']:,}"
+                f"（缺：{'、'.join(q['missing'])}{tail}）")
+    if q["diff"] is None:
+        return f"${q['total']:,}"
+    return f"${q['total']:,}，比當初 {q['diff']:+,}（{q['pct']:+.1%}）"
+
+
 # -- history -----------------------------------------------------------------
+
+def _bool_str(v: bool) -> str:
+    return "true" if v else "false"
+
 
 def update_history(text: str, date: str, quotes: list[dict]) -> str:
     rows = []
     if text.strip():
         rows = [r for r in csv.DictReader(io.StringIO(text))]
+    for r in rows:   # rows from before the `complete` column
+        if r.get("complete") not in ("true", "false"):
+            r["complete"] = _bool_str(r.get("parts_found") == r.get("parts_total"))
     keep = [r for r in rows if not (r["date"] == date and r["build"] in {q["id"] for q in quotes})]
     keep += [{"date": date, "build": q["id"], "total": str(q["total"]),
-              "parts_found": str(q["parts_found"]), "parts_total": str(q["parts_total"])}
+              "parts_found": str(q["parts_found"]), "parts_total": str(q["parts_total"]),
+              "complete": _bool_str(q["parts_found"] == q["parts_total"])}
              for q in quotes]
     keep.sort(key=lambda r: (r["date"], r["build"]))
     buf = io.StringIO()
-    w = csv.DictWriter(buf, fieldnames=HISTORY_HEADER, lineterminator="\n")
+    w = csv.DictWriter(buf, fieldnames=HISTORY_HEADER, lineterminator="\n", extrasaction="ignore")
     w.writeheader()
     w.writerows(keep)
     return buf.getvalue()
@@ -188,9 +216,7 @@ def run(data_dir: Path, builds_path: Path, now: str, dry_run: bool = False) -> t
     builds = load_builds(builds_path)
     quotes = [quote(b, latest.get("items", [])) for b in builds]
     for q in quotes:
-        miss = q["parts_total"] - q["parts_found"]
-        diff = "" if q["diff"] is None else f"，比當初 {q['diff']:+,}（{q['pct']:+.1%}）"
-        print(f"{q['name']}：${q['total']:,}{diff}" + (f"，{miss} 個零件已無此品項" if miss else ""))
+        print(f"{q['name']}：{summary(q)}")
     if dry_run or not builds:
         return quotes, False
 

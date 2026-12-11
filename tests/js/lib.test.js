@@ -86,3 +86,35 @@ test("parseTable: header CSV to objects with numbers", () => {
   assert.deepEqual(rows, [{ date: "2026-12-11", build: "my-2025", total: 35038, parts_found: 3, parts_total: 8 }]);
   assert.deepEqual(PT.parseTable(""), []);
 });
+
+test("rowComplete: explicit column, old rows fall back to parts count", () => {
+  assert.equal(PT.rowComplete({ complete: "true", parts_found: 6, parts_total: 8 }), true);
+  assert.equal(PT.rowComplete({ complete: "false", parts_found: 8, parts_total: 8 }), false);
+  assert.equal(PT.rowComplete({ parts_found: 8, parts_total: 8 }), true);
+  assert.equal(PT.rowComplete({ parts_found: 7, parts_total: 8 }), false);
+});
+
+test("buildChartData: incomplete days are split out so they do not look like a drop", () => {
+  const rows = PT.parseTable(
+    "date,build,total,parts_found,parts_total,complete\n" +
+    "2026-12-11,b,42000,8,8,true\n" +
+    "2026-12-09,b,42500,8,8,true\n" +
+    "2026-12-10,b,30000,6,8,false\n");
+  const [xs, full, part] = PT.buildChartData(rows);
+  assert.equal(xs.length, 3);
+  assert.ok(xs[0] < xs[1] && xs[1] < xs[2]);
+  assert.deepEqual(full, [42500, null, 42000]);
+  assert.deepEqual(part, [null, 30000, null]);
+});
+
+test("buildShortfall: headline only when parts are missing", () => {
+  const b = { complete: false, parts_found: 6, parts_total: 8, total: 42128, purchase_total: 50000,
+              missing: ["顯示卡", "電源"] };
+  assert.equal(PT.buildShortfall(b), "已找到 6/8 項，合計 $42,128（缺：顯示卡、電源，無法與當初比較）");
+  assert.equal(PT.buildShortfall(Object.assign({}, b, { purchase_total: null })),
+    "已找到 6/8 項，合計 $42,128（缺：顯示卡、電源）");
+  assert.equal(PT.buildShortfall({ complete: false, parts_found: 1, parts_total: 2, total: 100,
+    parts: [{ part: "CPU", found: true }, { part: "主機板", found: false }] }),
+    "已找到 1/2 項，合計 $100（缺：主機板）");
+  assert.equal(PT.buildShortfall({ complete: true }), null);
+});
