@@ -1,1 +1,5 @@
-[]
+[
+{"detected_at": "2026-12-13T00:57:25+08:00", "category": "螢幕｜投影機｜壁掛", "old_id": "034f7612a8", "old_name": "｛AOC CU34G4｝〈2H1P/VA/曲面/1500R/180Hz/HDR10〉", "old_price": 6499, "new_id": "ccfec3dc54", "new_name": "｛AOC CU34G4｝〈2H1P/VA/曲面/1500R/180Hz/HDR10〉可升降", "new_price": 6499, "similarity": 0.966, "reason": "similar_name"},
+{"detected_at": "2026-12-13T00:57:25+08:00", "category": "顯示卡VGA", "old_id": "8cbfe23da4", "old_name": "限搭機｛ZOTAC RTX5090 SOLID OC White Edition｝2422MHz/33cm/三風扇/註五年/白色(少量.先詢問", "old_price": 219990, "new_id": "4e935aa8d3", "new_name": "限搭機｛ZOTAC RTX5090 SOLID OC White Edition｝2422MHz/33cm/三風扇/註五年/白色", "new_price": 219990, "similarity": 0.948, "reason": "similar_name"},
+{"detected_at": "2026-12-13T00:57:25+08:00", "category": "IP分享器｜網卡｜網通設備", "old_id": "b6a28abc61", "old_name": "｛華碩 RT-BE3600S｝BE3600/Wi-Fi 7雙頻/1*2.5Gb/3*1Gb/三年換新", "old_price": 2712, "new_id": "b745442716", "new_name": "｛華碩 RT-BE3600S｝BE3600/Wi-Fi 7雙頻/1*2.5Gb/3*1Gb/三年換新-[內洽驚喜價]", "new_price": 2890, "similarity": 0.926, "reason": "similar_name"}
+]
