@@ -7,6 +7,7 @@
 "cpu-i3-14100": {"label": "i3-14100", "group": "cpu", "unit": "NT$", "stat": "min"},
 "cpu-i5-12400": {"label": "i5-12400", "group": "cpu", "unit": "NT$", "stat": "min"},
 "cpu-i5-14400": {"label": "i5-14400", "group": "cpu", "unit": "NT$", "stat": "min"},
+"cpu-i5-14400f": {"label": "i5-14400F", "group": "cpu", "unit": "NT$", "stat": "min"},
 "cpu-i7-14700": {"label": "i7-14700", "group": "cpu", "unit": "NT$", "stat": "min"},
 "cpu-ryzen-5-3400g": {"label": "Ryzen 5 3400G", "group": "cpu", "unit": "NT$", "stat": "min"},
 "cpu-ryzen-5-5600x": {"label": "Ryzen 5 5600X", "group": "cpu", "unit": "NT$", "stat": "min"},
