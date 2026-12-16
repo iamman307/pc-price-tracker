@@ -165,12 +165,52 @@ def test_gpu_family(name, family):
     assert specs.gpu_family(name) == family
 
 
-def test_gpu_falls_back_to_group_and_chip_only():
-    # hand-written
-    assert specs.gpu_family("華碩 ROG ASTRAL OC 白(2730MHz/35.8cm/四年保)", "NVIDIA RTX5090 32G 系列") == "RTX 5090"
-    assert specs.gpu_family("微星 RTX 5070 VENTUS 2X OC(2542MHz/24.2cm/三年保)") == "RTX 5070"
+def test_gpu_falls_back_to_group_and_single_vram_table():
+    # hand-written: chip from the group, VRAM from the single-size table
+    assert specs.gpu_family("華碩 ROG ASTRAL OC 白(2730MHz/35.8cm/四年保)", "NVIDIA RTX5090 32G 系列") == "RTX 5090 32G"
+    assert specs.gpu_family("微星 RTX 5070 VENTUS 2X OC(2542MHz/24.2cm/三年保)") == "RTX 5070 12G"
     assert specs.gpu_family("NVIDIA RTX PRO 6000 Blackwell 96G 工作站卡") is None
     assert specs.gpu_family("顯示卡支撐架") is None
+
+
+@pytest.mark.parametrize("name, group, family", [
+    # live page 2026-12-16: same chip with and without VRAM in the name -> one series
+    ("｛ZOTAC RTX5060 SOLO｝2497MHz/17cm/單風扇/註冊五年", "NVIDIA RTX5060-8GB(GDDR7)", "RTX 5060 8G"),
+    ("｛技嘉 RTX5060 WINDFORCE OC 8G｝2512MHz/20cm/雙風扇/註冊四年", "NVIDIA RTX5060-8GB(GDDR7)", "RTX 5060 8G"),
+    ("｛ZOTAC RTX5070 Twin Edge OC｝2542MHz/24cm/雙風扇/註五年", "NVIDIA RTX5070-12GB(GDDR7)", "RTX 5070 12G"),
+    ("｛ZOTAC RTX5050 SOLO｝2572MHz/17cm/單風扇/註冊五年", "NVIDIA RTX5050-8GB(GDDR6)", "RTX 5050 8G"),
+    ("｛藍寶石 氮動 NITRO+ RX9070XT OC Crimson Desert｝赤血沙漠版/註五年", "AMD Radeon RX9070XT-16G", "RX 9070 XT 16G"),
+    ("｛技嘉 RX9070 GAMING OC 16G｝2700MHz/29cm/三風扇/五年保", "AMD Radeon RX9070-16G", "RX 9070 16G"),
+    ("｛某牌 RX9070 GAMING OC｝2700MHz/29cm/三風扇", "AMD Radeon RX9070-16G", "RX 9070 16G"),
+    # several VRAM sizes and none in the name: not guessed
+    ("｛ZOTAC RTX3050 ECO SOLO｝1777MHz/15cm/單風扇/註冊四年保", "NVIDIA RTX3050-8GB", None),
+    ("｛ZOTAC RTX3060 Twin Edge｝1777MHz/23cm/雙風扇/註四年", "NVIDIA RTX3060-12GB", None),
+    ("｛技嘉 AORUS RTX5060Ti AI BOX｝2572MHz/外接式顯示卡", "NVIDIA RTX5060Ti-16GB(GDDR7)", None),
+    ("｛某牌 RX9060XT GAMING OC｝3320MHz", "AMD Radeon RX9060XT-16G", None),
+])
+def test_gpu_without_vram_in_name(name, group, family):
+    assert specs.gpu_family(name, group) == family
+
+
+@pytest.mark.parametrize("name, family", [
+    # chip written without spaces / hyphens, VRAM glued to the suffix
+    ("RX9060XT GAMING OC 16G", "RX 9060 XT 16G"),
+    ("RX9060XT16G", "RX 9060 XT 16G"),
+    ("RX9070GRE 12G-L/OC Hellhound", "RX 9070 GRE 12G"),
+    ("RX9070GRE12G", "RX 9070 GRE 12G"),
+    ("RX9070GRE", "RX 9070 GRE 12G"),
+    ("RTX5060TI16G", "RTX 5060 Ti 16G"),
+    ("RTX5060Ti-8G", "RTX 5060 Ti 8G"),
+    ("RTX5070TI", "RTX 5070 Ti 16G"),
+    ("RX9070 GAMING OC 16G", "RX 9070 16G"),
+])
+def test_gpu_names_without_spaces(name, family):
+    assert specs.gpu_family(name) == family
+
+
+def test_single_vram_table_has_no_multi_vram_chips():
+    for chip in ("RTX 3050", "RTX 3060", "RTX 4060 Ti", "RTX 5060 Ti", "RX 9060 XT", "Arc A770"):
+        assert chip not in specs.SINGLE_VRAM_GB
 
 
 # -- CPU --------------------------------------------------------------------------

@@ -73,6 +73,12 @@ code { font-size: .85em; }
 .linkish { font: inherit; padding: 0; border: 0; background: none; color: var(--accent); text-align: left; cursor: pointer; }
 tr[aria-selected="true"] td { background: var(--card); }
 tr.gone td { color: var(--muted); }
+/* 行情頁：最近一次調價總覽、↑↓ 計數、樣本少警示（文字＋符號，顏色只是輔助） */
+.summary { margin: .3rem 0 .5rem; padding: .45rem .7rem; border-radius: .6rem; background: var(--card);
+  color: var(--fg); font-size: .88rem; }
+td.moves { white-space: nowrap; }
+.few { display: inline-block; margin-top: .15rem; font-size: .74rem; font-weight: 600; color: var(--sale); }
+.sub .few { margin-top: 0; }
 .limits { margin-top: 1.6rem; background: var(--card); border-radius: .6rem; padding: .6rem .9rem; }
 .limits ul { margin: .3rem 0; padding-left: 1.1rem; font-size: .88rem; }
 .limits li { margin: .25rem 0; }

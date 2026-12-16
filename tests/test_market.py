@@ -80,6 +80,43 @@ def test_category_appearing_later_starts_at_100():
     assert got == {"ram": pytest.approx(120), "cpu": 100}
 
 
+def test_chain_moves_count_up_down_added_removed():
+    cats = (("記憶體 RAM", "ram"), ("處理器 CPU", "cpu"))
+    prev = [item(i) for i in range(8)] + [item(20 + i, cat="處理器 CPU") for i in range(6)]
+    r0 = market.compute(doc(T0, prev, cats), None)
+    assert all(r.moves is None for r in r0.chain_rows)  # first fetch: nothing to compare
+    cur = copy.deepcopy(prev)
+    cur[0]["price"] = 1100            # up
+    cur[1]["price"] = 1200            # up
+    cur[2]["price"] = 900             # down
+    cur[3]["price"] = 5000            # would be up, but suspect: not counted
+    cur[3]["flags"] = ["suspect"]
+    del cur[7]                        # ram id7 delisted
+    cur.append(item(99))              # ram new listing
+    cur.append(item(98))              # ram new listing
+    next(it for it in cur if it["id"] == "id20")["price"] = 999  # cpu down
+    catalog = {it["id"]: {"category": it["category"]} for it in prev + cur}
+    r1 = market.compute(doc(T1, cur, cats), r0.state, catalog, {"記憶體 RAM": "ram", "處理器 CPU": "cpu"})
+    got = {r.category: r.moves for r in r1.chain_rows}
+    assert got["ram"] == market.Moves(up=2, down=1, added=2, removed=1)
+    assert got["cpu"] == market.Moves(up=0, down=1, added=0, removed=0)
+    ram = next(r for r in r1.chain_rows if r.category == "ram")
+    assert ram.matched == 6  # 7 still listed, minus the suspect one; unchanged ones count as matched
+    assert ram.csv().endswith(",6,1.000000,100.0000,2,1,2,1")
+    # without the catalogue delisted items are not counted (category unknown)
+    r1b = market.compute(doc(T1, cur, cats), r0.state)
+    assert {r.category: r.moves.removed for r in r1b.chain_rows} == {"ram": 0, "cpu": 0}
+
+
+def test_chain_moves_for_a_category_seen_first_time():
+    cats = (("記憶體 RAM", "ram"), ("處理器 CPU", "cpu"))
+    r0 = market.compute(doc(T0, [item(i) for i in range(6)]), None)
+    cur = [item(i) for i in range(6)] + [item(10 + i, cat="處理器 CPU") for i in range(3)]
+    r1 = market.compute(doc(T1, cur, cats), r0.state)
+    got = {r.category: r.moves for r in r1.chain_rows}
+    assert got == {"ram": market.Moves(), "cpu": market.Moves(added=3)}
+
+
 def test_same_fetch_is_processed_once():
     r0 = market.compute(doc(T0, [item(i) for i in range(6)]), None)
     again = market.compute(doc(T0, [item(i, price=2) for i in range(6)]), r0.state)
@@ -137,8 +174,41 @@ def test_unit_lines_are_change_only_and_mark_gone_series():
     assert r2.unit_lines == []  # nothing changed, and "gone" is written once
 
 
+def test_unit_series_gpu_without_vram_merges_and_bundle_names():
+    g = "顯示卡VGA"
+    items = [
+        item(1, g, 17490, name="｛技嘉 RTX5060 WINDFORCE OC 8G｝2512MHz", group="NVIDIA RTX5060-8GB(GDDR7)"),
+        item(2, g, 16990, name="｛ZOTAC RTX5060 SOLO｝2497MHz", group="NVIDIA RTX5060-8GB(GDDR7)"),
+        item(3, g, 11490, name="｛ZOTAC RTX3050 ECO SOLO｝1777MHz", group="NVIDIA RTX3050-8GB"),
+        item(4, g, 25890, name="｛技嘉 RX9070GRE GAMING OC 12G｝2920MHz", group="AMD Radeon RX9070GRE-12G"),
+        item(5, g, 19990, name="裝機價｛技嘉 RX9070GRE GAMING OC 12G｝2920MHz", group="AMD Radeon RX9070GRE-12G"),
+        item(6, "2.5/3.5 傳統內接硬碟HDD", 1799, name="Toshiba 2TB (128M/5400轉/3年保)｛DT02ABA200｝裝機版"),
+        item(7, "2.5/3.5 傳統內接硬碟HDD", 1699,
+             name="Toshiba 2TB (128M/5400轉/3年保)｛DT02ABA200｝裝機版【搭機價】"),
+    ]
+    s = market.unit_series(items)
+    assert s["gpu-rtx-5060-8g"].samples == [17490, 16990]
+    assert "gpu-rtx-5060" not in s
+    assert not any(k.startswith("gpu-rtx-3050") for k in s)  # 6G/8G chip, VRAM not written
+    assert s["gpu-rx-9070-gre-12g"].samples == [25890]  # 裝機價 left out
+    assert s["hdd-tb"].samples == [899.5]  # 裝機版 kept, its 搭機價 listing left out
+
+
+def test_hdd_takes_only_the_internal_hdd_category():
+    items = [
+        item(1, "2.5/3.5 傳統內接硬碟HDD", 3000, name="WD 藍標 4TB 3.5吋 5400轉"),
+        item(2, "USB週邊｜硬碟座｜讀卡機", 890, name="｛伽利略 35C-U3B｝【雙尺寸/USB5G】支援20TB硬碟"),
+        item(3, "USB週邊｜硬碟座｜讀卡機", 590, name="｛CyberSLIM S1-DS6G｝【雙尺寸/1Bay】支援20TB"),
+        item(4, "隨身碟｜隨身硬碟｜記憶卡", 2390, name="WD Elements 4TB 外接硬碟"),
+        item(5, "網路NAS｜網路IPCAM", 9990, name="Toshiba 16TB【NAS碟】｛MN11ACA16TS｝"),
+    ]
+    assert market.unit_series(items)["hdd-tb"].samples == [750]
+
+
 @pytest.mark.parametrize("cat, group", [
     ("記憶體 RAM", "dram"), ("固態硬碟 M.2｜SSD", "ssd"), ("傳統內接硬碟HDD", "hdd"),
+    ("2.5/3.5 傳統內接硬碟HDD", "hdd"), ("USB週邊｜硬碟座｜讀卡機", None),
+    ("隨身碟｜隨身硬碟｜記憶卡", None), ("網路NAS｜網路IPCAM", None),
     ("外接硬碟 隨身碟", None), ("顯示卡VGA", "gpu"), ("處理器 CPU", "cpu"), ("主機板 MB", None),
 ])
 def test_unit_group(cat, group):
@@ -154,9 +224,10 @@ def test_run_writes_files_once_per_fetch(tmp_path, latest0, monkeypatch):
     res = market.run(d)
     assert res.processed and res.changed
     chain = (d / "index" / "chain.csv").read_text(encoding="utf-8").splitlines()
-    assert chain[0] == "ts,category,matched,ratio,index"
+    assert chain[0] == "ts,category,matched,ratio,index,up,down,added,removed"
     assert len(chain) == 1 + len(latest0["categories"])
-    assert all(l.endswith(",0,,100.0000") for l in chain[1:])
+    # first fetch: nothing to compare with, so the move counts are empty
+    assert all(l.endswith(",0,,100.0000,,,,") for l in chain[1:])
     unit = (d / "index" / "unit.csv").read_text(encoding="utf-8").splitlines()
     assert unit[0] == "ts,series,value,n" and len(unit) > 30
     meta = json.loads((d / "index" / "series.json").read_text(encoding="utf-8"))
@@ -193,6 +264,48 @@ def test_half_finished_period_is_replaced_not_duplicated(tmp_path, latest0):
     market.run(d)
     chain = (d / "index" / "chain.csv").read_text().splitlines()
     assert len(chain) == 1 + len(latest0["categories"])
+
+
+OLD_CHAIN = (
+    "ts,category,matched,ratio,index\n"
+    f"{T0},ram,0,,100.0000\n"
+)
+
+
+def test_old_chain_csv_without_move_columns(tmp_path):
+    """A chain.csv from before v0.9.0: header widened, old rows kept byte for byte."""
+    d = tmp_path
+    (d / "index").mkdir()
+    (d / "index" / "chain.csv").write_text(OLD_CHAIN, encoding="utf-8")
+    first = market.compute(doc(T0, [item(i) for i in range(6)]), None)
+    (d / "index" / "state.json").write_text(json.dumps(first.state), encoding="utf-8")
+    nxt = [item(i, price=1100 if i < 4 else 1000) for i in range(6)] + [item(50)]
+    (d / "latest.json").write_text(json.dumps(doc(T1, nxt), ensure_ascii=False), encoding="utf-8")
+    (d / "items.json").write_text(json.dumps({it["id"]: {"category": it["category"]} for it in nxt}),
+                                  encoding="utf-8")
+    (d / "categories.json").write_text(json.dumps({"記憶體 RAM": "ram"}), encoding="utf-8")
+    market.run(d)
+    lines = (d / "index" / "chain.csv").read_text(encoding="utf-8").splitlines()
+    assert lines[0] == ",".join(market.CHAIN_HEADER)
+    assert lines[1] == f"{T0},ram,0,,100.0000"  # untouched, the new columns are just missing
+    assert lines[2] == f"{T1},ram,6,1.100000,110.0000,4,0,1,0"
+
+
+def test_incompatible_chain_header_is_refused(tmp_path):
+    (tmp_path / "index").mkdir()
+    (tmp_path / "index" / "chain.csv").write_text("ts,something,else\n", encoding="utf-8")
+    (tmp_path / "latest.json").write_text(json.dumps(doc(T0, [item(i) for i in range(6)])), encoding="utf-8")
+    with pytest.raises(market.DataError):
+        market.run(tmp_path)
+
+
+def test_retire_gpu_series_without_vram():
+    meta = {"gpu-rtx-5060": {"label": "RTX 5060"}, "gpu-rtx-5060-8g": {"label": "RTX 5060 8G"},
+            "gpu-rx-9070-xt": {"label": "RX 9070 XT"}, "gpu-rtx-5060-ti-16g": {}, "cpu-ryzen-5-9600x": {}}
+    out = market.retire_series(meta)
+    assert out["gpu-rtx-5060"] == {"label": "RTX 5060", "retired": True}
+    assert out["gpu-rx-9070-xt"]["retired"] is True
+    assert not any(out[k].get("retired") for k in ("gpu-rtx-5060-8g", "gpu-rtx-5060-ti-16g", "cpu-ryzen-5-9600x"))
 
 
 def test_dry_run_writes_nothing(tmp_path, latest0):

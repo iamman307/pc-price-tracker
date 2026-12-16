@@ -18,8 +18,16 @@ B. Unit prices for categories whose spec can be parsed:
    CPU (lowest price per model; boxed/tray/MPK listings count as one model).
    Bundle-only prices (搭機價, 組裝價, 任搭 ...) and suspect items are left out.
 
+   Alongside, each chain row counts what moved since the previous fetch:
+   ``up``/``down`` = matched items that got dearer/cheaper (unchanged ones are
+   not counted; suspect items are left out like above), ``added``/``removed`` =
+   items listed for the first time / no longer listed. The very first fetch has
+   no previous one, so these are empty there.
+
 Files under data/index/:
-    chain.csv    ts,category,matched,ratio,index   one row per category per fetch
+    chain.csv    ts,category,matched,ratio,index,up,down,added,removed
+                 one row per category per fetch; rows written before v0.9.0 have
+                 only the first five columns (read by header, never by position)
     unit.csv     ts,series,value,n                 change-only (value or n changed)
     series.json  {series: {label, group, unit, stat}}
     state.json   last processed fetch: prices, chain values, unit values
@@ -42,14 +50,17 @@ from scraper.update import SUSPECT, _atomic_write, _dump_json, _gh_output
 
 BASE = 100.0
 MIN_MATCHED = 5
-CHAIN_HEADER = ["ts", "category", "matched", "ratio", "index"]
+CHAIN_HEADER = ["ts", "category", "matched", "ratio", "index", "up", "down", "added", "removed"]
 UNIT_HEADER = ["ts", "series", "value", "n"]
 
 # which coolpc category feeds which unit group (matched on the category name)
 UNIT_CATEGORIES = {
     "dram": (re.compile(r"記憶體|RAM", re.I), None),
     "ssd": (re.compile(r"固態硬碟|SSD", re.I), None),
-    "hdd": (re.compile(r"硬碟|HDD", re.I), re.compile(r"外接|固態|SSD|隨身|NAS", re.I)),
+    # only the internal-HDD category ("2.5/3.5 傳統內接硬碟HDD"); "USB週邊｜硬碟座｜讀卡機"
+    # sells enclosures whose names say "支援20TB", which would read as a 20TB disk
+    "hdd": (re.compile(r"內接硬碟|HDD", re.I),
+            re.compile(r"硬碟座|讀卡機|USB|外接|固態|SSD|隨身|NAS", re.I)),
     "gpu": (re.compile(r"顯示卡|VGA", re.I), None),
     "cpu": (re.compile(r"處理器|CPU", re.I), None),
 }
@@ -86,41 +97,94 @@ def chain_ratios(prev_prices: dict[str, int], items: list[dict],
 
 
 @dataclass
+class Moves:
+    """What moved in one category since the previous fetch."""
+    up: int = 0
+    down: int = 0
+    added: int = 0
+    removed: int = 0
+
+
+def chain_moves(prev_prices: dict[str, int], items: list[dict], slug_of: dict[str, str],
+                prev_slug_of_id: dict[str, str] | None = None) -> dict[str, Moves]:
+    """Per category slug: matched items up/down (same set as ``chain_ratios``), new and delisted items.
+
+    ``prev_slug_of_id`` maps the ids of the previous fetch to their category slug;
+    delisted items are only counted when their category is known there.
+    """
+    out: dict[str, Moves] = {}
+    seen = set()
+    for it in items:
+        seen.add(it["id"])
+        slug = slug_of.get(it.get("category", ""))
+        if not slug:
+            continue
+        old = prev_prices.get(it["id"])
+        if not old:
+            if it.get("price") and it["price"] > 0:
+                out.setdefault(slug, Moves()).added += 1
+            continue
+        if old <= 0 or not _usable(it) or it["price"] == old:
+            continue
+        m = out.setdefault(slug, Moves())
+        if it["price"] > old:
+            m.up += 1
+        else:
+            m.down += 1
+    for iid in prev_prices:
+        if iid in seen:
+            continue
+        slug = (prev_slug_of_id or {}).get(iid)
+        if slug:
+            out.setdefault(slug, Moves()).removed += 1
+    return out
+
+
+@dataclass
 class ChainRow:
     ts: str
     category: str
     matched: int
     ratio: float | None
     index: float | None
+    moves: Moves | None = None  # None on the very first fetch (nothing to compare with)
 
     def csv(self) -> str:
         r = "" if self.ratio is None else f"{self.ratio:.6f}"
         i = "" if self.index is None else f"{self.index:.4f}"
-        return f"{self.ts},{self.category},{self.matched},{r},{i}"
+        m = self.moves
+        mv = ",,," if m is None else f"{m.up},{m.down},{m.added},{m.removed}"
+        return f"{self.ts},{self.category},{self.matched},{r},{i},{mv}"
 
 
 def chain_step(ts: str, prev: dict | None, items: list[dict], slugs: list[str],
-               slug_of: dict[str, str]) -> tuple[list[ChainRow], dict[str, float]]:
+               slug_of: dict[str, str], prev_slug_of_id: dict[str, str] | None = None,
+               ) -> tuple[list[ChainRow], dict[str, float]]:
     """One period of the chain index for every current category.
 
     ``prev`` is the previous state ({"prices", "chain"}) or None on the first run.
+    ``prev_slug_of_id`` (id -> category slug of the previous fetch) is only used
+    to file delisted items under their category.
     Returns the rows to append and the carried index values.
     """
     prev_chain = dict((prev or {}).get("chain") or {})
-    ratios = chain_ratios((prev or {}).get("prices") or {}, items, slug_of) if prev else {}
+    prev_prices = (prev or {}).get("prices") or {}
+    ratios = chain_ratios(prev_prices, items, slug_of) if prev else {}
+    moves = chain_moves(prev_prices, items, slug_of, prev_slug_of_id) if prev else None
     rows, values = [], dict(prev_chain)
     for slug in slugs:
+        mv = None if moves is None else moves.get(slug, Moves())
         if slug not in prev_chain:
             values[slug] = BASE
-            rows.append(ChainRow(ts, slug, 0, None, BASE))
+            rows.append(ChainRow(ts, slug, 0, None, BASE, mv))
             continue
         rs = ratios.get(slug, [])
         if len(rs) < MIN_MATCHED:
-            rows.append(ChainRow(ts, slug, len(rs), None, None))
+            rows.append(ChainRow(ts, slug, len(rs), None, None, mv))
             continue
         med = statistics.median(rs)
         values[slug] = prev_chain[slug] * med
-        rows.append(ChainRow(ts, slug, len(rs), med, values[slug]))
+        rows.append(ChainRow(ts, slug, len(rs), med, values[slug], mv))
     return rows, values
 
 
@@ -201,8 +265,21 @@ def _fmt(v: float | None) -> str:
 
 
 def _append_csv(path: Path, header: list[str], lines: list[str]) -> None:
-    """Append rows; rows already there for the same ts (a half-finished earlier run) are replaced."""
+    """Append rows; rows already there for the same ts (a half-finished earlier run) are replaced.
+
+    A file written with an older, shorter header (the new header only adds columns
+    at the end) gets the new header line; its old rows are kept as they are, so
+    their new columns read as empty.
+    """
     old = path.read_text(encoding="utf-8").splitlines() if path.exists() else [",".join(header)]
+    want = ",".join(header)
+    if not old or not old[0]:
+        old = [want] + old[1:]
+    elif old[0] != want:
+        have = old[0].split(",")
+        if header[:len(have)] != have:
+            raise DataError(f"{path.name} 的表頭 {old[0]!r} 與預期 {want!r} 不相容")
+        old = [want] + old[1:]
     stamps = {l.split(",", 1)[0] for l in lines}
     keep = [l for l in old if l and l.split(",", 1)[0] not in stamps]
     _atomic_write(path, "\n".join(keep + lines) + "\n")
@@ -221,7 +298,11 @@ class Result:
         return bool(self.chain_rows or self.unit_lines)
 
 
-def compute(latest: dict, prev_state: dict | None) -> Result:
+def compute(latest: dict, prev_state: dict | None, catalog: dict | None = None,
+            category_slugs: dict[str, str] | None = None) -> Result:
+    """``catalog`` is ``data/items.json`` (id -> {category, ...}) and ``category_slugs`` is
+    ``data/categories.json`` (name -> slug); together they file delisted items under
+    their category. Without ``catalog`` delisted items are not counted."""
     ts = latest.get("fetched_at")
     items = latest.get("items") or []
     if not ts or not items:
@@ -231,7 +312,11 @@ def compute(latest: dict, prev_state: dict | None) -> Result:
 
     cats = latest.get("categories") or []
     slug_of = {c["name"]: c["slug"] for c in cats}
-    rows, chain_values = chain_step(ts, prev_state, items, [c["slug"] for c in cats], slug_of)
+    all_slugs = {**(category_slugs or {}), **slug_of}
+    prev_slug_of_id = {iid: all_slugs.get(v.get("category", "")) for iid, v in (catalog or {}).items()
+                       if isinstance(v, dict) and all_slugs.get(v.get("category", ""))}
+    rows, chain_values = chain_step(ts, prev_state, items, [c["slug"] for c in cats], slug_of,
+                                    prev_slug_of_id)
 
     series = unit_series(items)
     prev_unit = (prev_state or {}).get("unit") or {}
@@ -259,15 +344,33 @@ def compute(latest: dict, prev_state: dict | None) -> Result:
     return Result(rows, lines, meta, state, True)
 
 
+# GPU series written before v0.9.0 for listings without VRAM ("gpu-rtx-5060").
+# Those listings now join the chip's only VRAM size ("gpu-rtx-5060-8g") or are
+# left out (chips with several sizes), so these ids get no new data.
+_GPU_NO_VRAM_RE = re.compile(r"^gpu-(?!.*-\d+g$)")
+
+
+def retire_series(meta: dict) -> dict:
+    """Mark series that can no longer get data as ``retired`` (the page hides them;
+    their history stays in unit.csv)."""
+    for sid, m in meta.items():
+        if _GPU_NO_VRAM_RE.match(sid) and not m.get("retired"):
+            meta[sid] = {**m, "retired": True}
+    return meta
+
+
 def run(data_dir: Path, dry_run: bool = False) -> Result:
     latest_path = data_dir / "latest.json"
     if not latest_path.exists():
         raise DataError(f"找不到 {latest_path}，請先執行 scraper.update")
     latest = json.loads(latest_path.read_text(encoding="utf-8"))
+    catalog, category_slugs = (
+        json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        for p in (data_dir / "items.json", data_dir / "categories.json"))
     out = data_dir / "index"
     state_path = out / "state.json"
     prev = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else None
-    res = compute(latest, prev)
+    res = compute(latest, prev, catalog, category_slugs)
     if not res.processed:
         print(f"{latest.get('fetched_at')} 已算過，略過")
         return res
@@ -277,6 +380,11 @@ def run(data_dir: Path, dry_run: bool = False) -> Result:
     for r in res.chain_rows:
         if r.ratio is not None:
             print(f"  {r.category}: {r.index:.2f}（同款 {r.matched}，中位比 {r.ratio:.4f}）")
+    mv = [r.moves for r in res.chain_rows if r.moves is not None]
+    if mv:
+        up, down = sum(m.up for m in mv), sum(m.down for m in mv)
+        print(f"本次調價 {up + down} 件（漲 {up}、跌 {down}），新增 {sum(m.added for m in mv)}、"
+              f"下架 {sum(m.removed for m in mv)}")
     if dry_run:
         return res
 
@@ -286,7 +394,7 @@ def run(data_dir: Path, dry_run: bool = False) -> Result:
         _append_csv(out / "unit.csv", UNIT_HEADER, res.unit_lines)
     meta_path = out / "series.json"
     old_meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
-    merged = dict(sorted({**old_meta, **res.series_meta}.items()))
+    merged = retire_series(dict(sorted({**old_meta, **res.series_meta}.items())))
     if merged != old_meta:
         _atomic_write(meta_path, _dump_json(merged))
     # state.json last: a crash before this point redoes the period next run (rows are replaced)

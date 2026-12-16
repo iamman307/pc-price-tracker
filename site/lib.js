@@ -335,6 +335,67 @@
       detail: `${pct}（最低 ${PT.fmtNT(st.min, unit)}／中位 ${PT.fmtNT(st.median, unit)}／最高 ${PT.fmtNT(st.max, unit)}）` };
   };
 
+  // ---------------------------------------------------------------- market page (v0.9.0)
+
+  /** 單位化行情：最新一筆樣本數少於這個值，就標「樣本少」並不顯示 30 日漲跌 */
+  PT.MIN_SAMPLES = 3;
+
+  /** n 是 1 ~ MIN_SAMPLES-1（0 或空白＝已無在架，另外處理） */
+  PT.fewSamples = (n) => typeof n === "number" && isFinite(n) && n > 0 && n < PT.MIN_SAMPLES;
+
+  /** "⚠ 樣本少（n=1）" 或 null */
+  PT.sampleWarning = (n) => (PT.fewSamples(n) ? `⚠ 樣本少（n=${n}）` : null);
+
+  /**
+   * chain.csv 一列的調價計數 {up, down, added, removed}；
+   * v0.9.0 之前的舊列（欄位不存在或空白）回傳 null。
+   */
+  PT.movesOf = (row) => {
+    if (!row) return null;
+    const keys = ["up", "down", "added", "removed"];
+    if (!keys.every((k) => typeof row[k] === "number" && isFinite(row[k]))) return null;
+    const o = {};
+    for (const k of keys) o[k] = row[k];
+    return o;
+  };
+
+  /** "↑3 ↓5"（只算同款漲跌）；舊資料 "—" */
+  PT.fmtMoves = (row) => {
+    const m = PT.movesOf(row);
+    return m ? `↑${m.up} ↓${m.down}` : "—";
+  };
+
+  /**
+   * 最近一次抓取的全站加總：{ts, t, up, down, added, removed, changed}；
+   * 那次的列都是舊格式時計數欄為 null。沒有資料回傳 null。
+   */
+  PT.chainSummary = (rows) => {
+    let ts = null, t = -Infinity;
+    for (const r of rows || []) {
+      const x = Date.parse(r.ts);
+      if (isFinite(x) && x > t) { t = x; ts = r.ts; }
+    }
+    if (ts == null) return null;
+    const out = { ts, t, up: null, down: null, added: null, removed: null, changed: null };
+    for (const r of rows) {
+      if (r.ts !== ts) continue;
+      const m = PT.movesOf(r);
+      if (!m) continue;
+      for (const k of ["up", "down", "added", "removed"]) out[k] = (out[k] || 0) + m[k];
+    }
+    if (out.up != null) out.changed = out.up + out.down;
+    return out;
+  };
+
+  /** 表格上方的總覽句 */
+  PT.fmtChainSummary = (sum) => {
+    if (!sum) return "還沒有抓取資料。";
+    const when = PT.fmtDate(sum.t, true);
+    if (sum.changed == null) return `最近一次抓取（${when}）：—（調價統計從 v0.9.0 之後的抓取開始記錄）`;
+    return `最近一次抓取（${when}）：全站 ${sum.changed} 件調價、${sum.up} 件漲、${sum.down} 件跌、` +
+      `${sum.added} 件新增、${sum.removed} 件下架`;
+  };
+
   /** sort helpers for the list */
   PT.sorters = {
     page: null,

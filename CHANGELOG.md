@@ -2,6 +2,34 @@
 
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本採 [SemVer](https://semver.org/lang/zh-TW/)。
 
+## [0.9.0] - 2026-12-16
+### Added
+- 鏈式指數旁補「這次有幾件在動」：連續幾天指數 100.0 時，分得出是真的沒動，還是漲跌剛好抵消、中位數沒動。
+  - `data/index/chain.csv` 尾端新增 `up,down,added,removed` 四欄：同款中漲價、降價件數（價格沒變不計），
+    以及新上架、下架件數。下架品項依 `data/items.json`＋`data/categories.json` 歸回原分類。
+  - 向下相容：舊 chain.csv 讀進來只換標題列，舊資料列一字不動、新欄留空；標題不相容時拒絕寫入（`DataError`）。
+    第一次抓取（沒有前一次）四欄留空。
+  - 行情頁鏈式指數表新增「最近一次調價」欄（`↑N ↓M`，舊資料顯示「—」）；表格上方新增一行
+    「最近一次抓取（時間）：全站 N 件調價、X 件漲、Y 件跌、Z 件新增、W 件下架」。用符號與文字表示，不只靠顏色。
+  - 前端一律依標題取欄（`PT.movesOf`、`PT.fmtMoves`、`PT.chainSummary`、`PT.fmtChainSummary`）。
+- 行情指數「樣本少」警示：序列最新一筆 n < 3 時，表格與圖表標題旁顯示「⚠ 樣本少（n=N）」，30 天漲跌改顯示「—」。
+  門檻 `PT.MIN_SAMPLES = 3`（`PT.fewSamples`、`PT.sampleWarning`）。例：RX 9070 16G n 從 2 變 1、價格 29,445 → 32,890。
+
+### Fixed
+- 顯卡行情：名稱沒寫顯存的卡不再自成一條序列。
+  - 只有一種顯存的晶片（例如 RTX 5070 只有 12G）查靜態表 `specs.SINGLE_VRAM_GB` 補上，併進同一序列；
+    有多種顯存的晶片（RTX 3050、3060、5060 Ti、RX 9060 XT 等）名稱沒寫就不分類。
+  - 名稱沒空格／連字號（`RX9060XT`、`RX9070GRE12G`）也能解析。
+  - 只改行情分組，`id_key`、商品 id、`prices/*.csv` 都沒動。
+  - 舊的無顯存序列在 `series.json` 標 `retired`，下一次抓取記一筆「無資料」後，行情頁就不再列出；歷史仍留在 `unit.csv`。
+- 搭機價判斷加上「裝機價」；「裝機版」是獨立 SKU，不排除。
+- HDD 每 TB 只取「傳統內接硬碟」，排除硬碟座、讀卡機、USB、外接、固態、SSD、隨身、NAS。
+
+### Changed
+- 搭機價規則只留一份：`scraper/match.py` 的 `BUNDLE_RE`，`specs.py` 改從那裡匯入。
+- 測試：pytest 新增 chain 新欄、舊 chain.csv 相容、裝機價／裝機版、無空格顯卡名、無顯存處理、HDD 分類、retired 標記；
+  `tests/js/market.test.js` 新增樣本少隱藏 30 天漲跌、舊資料顯示「—」、依標題取欄、最近一次抓取摘要。
+
 ## [0.8.0] - 2026-12-12
 ### Added
 - 「現在價位在歷史區間的位置」：打開網站就能看出現在算便宜還是偏貴，不用自己讀折線圖。
