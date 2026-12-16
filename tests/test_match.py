@@ -79,6 +79,9 @@ def page_items() -> list[dict]:
     "技嘉 B650M GAMING WIFI 限搭",
     "微星 RTX 5060 VENTUS 2X OC 8G 限搭機",
     "某品牌 ８ＧＢ ＤＤＲ４ ～組裝價～",   # fullwidth, NFKC
+    "裝機價｛技嘉 RX9070GRE GAMING OC 12G｝2920MHz/29cm/三風扇/註冊五年保",
+    "裝機價｛技嘉 RX9060XT GAMING OC ICE 16G｝3320MHz/28cm/三風扇/註五年/白",
+    "Toshiba 2TB (128M/5400轉/3年保)｛DT02ABA200｝裝機版【搭機價】",
 ])
 def test_bundle_price_names(name):
     assert is_bundle_price(name)
@@ -89,6 +92,8 @@ def test_bundle_price_names(name):
     "｛AMD R5 8400F盒｝【6核/12緒】4.2G(↑4.7G)65W",
     "海盜船 VENGEANCE 32G(16G*2)DDR5-6000/CL36 灰",
     "華碩 TUF GAMING 機殼 (搭配電源)",
+    # 裝機版 is a separate SKU (bulk/OEM disk), not a bundle price
+    "Toshiba 2TB (128M/5400轉/3年保)｛DT02ABA200｝裝機版",
     "",
     None,
 ])
@@ -125,3 +130,10 @@ def test_include_bundle_validation_and_key():
         Rule.from_dict({"match": "x", "include_bundle": "yes"})
     assert Rule.from_dict({"match": "x", "include_bundle": True}).key == "match:x|include_bundle"
     assert Rule.from_dict({"match": "x", "include_bundle": False}).key == "match:x"
+
+
+def test_bundle_pattern_has_one_source():
+    from scraper import match, specs
+    assert specs.BUNDLE_RE is match.BUNDLE_RE
+    assert specs.is_bundle_price is match.is_bundle_price
+    assert not hasattr(specs, "_BUNDLE_RE")

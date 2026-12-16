@@ -28,8 +28,11 @@ class RuleError(ValueError):
 
 # Coolpc marks prices that only apply when buying a whole build / together with
 # another part. Seen on the live page (2026-12): 限搭, 限搭機, ~組裝價~, 搭機價,
-# 限組裝, ~限整機~, 【任搭主機板】.
-BUNDLE_RE = re.compile(r"搭機|組裝價|限組裝|限整機|任搭|搭購|限搭")
+# 限組裝, ~限整機~, 【任搭主機板】, 裝機價｛…｝.
+# This is the single source for bundle prices (scraper/specs.py uses it too).
+# Note: "裝機版" is NOT a bundle price, it is a separate SKU (e.g. a bulk/OEM
+# hard disk), so only "裝機價" is listed.
+BUNDLE_RE = re.compile(r"搭機|組裝價|裝機價|限組裝|限整機|任搭|搭購|限搭")
 
 
 def is_bundle_price(name: str | None) -> bool:

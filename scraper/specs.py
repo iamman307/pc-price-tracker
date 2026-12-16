@@ -10,15 +10,11 @@ from __future__ import annotations
 
 import re
 
-from scraper.match import nfkc
+from scraper.match import BUNDLE_RE, is_bundle_price, nfkc  # noqa: F401  (re-exported)
 
 # Prices that only apply when buying something else with it (bundle / build
-# prices). They are lower than the shelf price, so unit series skip them.
-_BUNDLE_RE = re.compile(r"搭機|組裝價|限組裝|限整機|任搭|搭購|限搭")
-
-
-def is_bundle_price(name: str) -> bool:
-    return bool(_BUNDLE_RE.search(nfkc(name)))
+# prices) are lower than the shelf price, so unit series skip them. The pattern
+# lives in scraper.match.BUNDLE_RE (one source for the watchlist, builds and here).
 
 
 # ---------------------------------------------------------------- DRAM
@@ -130,10 +126,20 @@ def gpu_chip(name: str, group: str = "") -> str | None:
     return None
 
 
+def _chip_match(s: str):
+    """The chip-name match in an upper-cased NFKC string (suffix glued or spaced)."""
+    return (_NV_TAIL_RE.search(s) or _NV_RE.search(s) or _AMD_TAIL_RE.search(s)
+            or _AMD_RE.search(s) or _ARC_RE.search(s))
+
+
 def gpu_vram(name: str) -> int | None:
-    """VRAM in GB: "16G", "8GB", "O8G" (ASUS), "12GD6" ... after the chip name."""
+    """VRAM in GB: "16G", "8GB", "O8G" (ASUS), "12GD6" ... after the chip name.
+
+    The chip may be written without spaces or hyphens ("RX9070GRE12G",
+    "RTX5060TI-16G"); the VRAM may touch the chip suffix.
+    """
     s = nfkc(name).upper()
-    chip = _NV_RE.search(s) or _AMD_RE.search(s) or _ARC_RE.search(s)
+    chip = _chip_match(s)
     tail = s[chip.end():] if chip else s
     for m in _VRAM_RE.finditer(tail):
         gb = int(m.group(1))
@@ -142,13 +148,43 @@ def gpu_vram(name: str) -> int | None:
     return None
 
 
+# Chips that only ship with ONE desktop VRAM size (official spec). A listing
+# that does not write its VRAM is filed under this size, so e.g. "ZOTAC RTX5060
+# SOLO" joins "RTX 5060 8G" instead of starting a second line. The table is
+# static on purpose: the series id must not depend on which cards happen to be
+# listed that day. Chips with several VRAM sizes (RTX 3050 6G/8G, RTX 3060
+# 8G/12G, RTX 4060 Ti 8G/16G, RTX 5060 Ti 8G/16G, RX 9060 XT 8G/16G, Arc A770
+# 8G/16G ...) are NOT here: a listing without VRAM is left unclassified.
+SINGLE_VRAM_GB: dict[str, int] = {
+    # NVIDIA RTX 50
+    "RTX 5050": 8, "RTX 5060": 8, "RTX 5070": 12, "RTX 5070 Ti": 16,
+    "RTX 5080": 16, "RTX 5090": 32,
+    # NVIDIA RTX 40
+    "RTX 4060": 8, "RTX 4070": 12, "RTX 4070 SUPER": 12, "RTX 4070 Ti": 12,
+    "RTX 4070 Ti SUPER": 16, "RTX 4080": 16, "RTX 4080 SUPER": 16, "RTX 4090": 24,
+    # NVIDIA RTX 30
+    "RTX 3060 Ti": 8, "RTX 3070": 8, "RTX 3070 Ti": 8, "RTX 3090": 24, "RTX 3090 Ti": 24,
+    # AMD RX 9000 / 7000
+    "RX 9070": 16, "RX 9070 XT": 16, "RX 9070 GRE": 12,
+    "RX 7600": 8, "RX 7600 XT": 16, "RX 7650 GRE": 8, "RX 7700 XT": 12,
+    "RX 7800 XT": 16, "RX 7900 GRE": 16, "RX 7900 XT": 20, "RX 7900 XTX": 24,
+    # Intel Arc B
+    "Arc B570": 10, "Arc B580": 12,
+}
+
+
 def gpu_family(name: str, group: str = "") -> str | None:
-    """Chip plus VRAM when known: "RTX 4060 Ti 8G" (the 8G and 16G cards are different products)."""
+    """Chip plus VRAM: "RTX 4060 Ti 8G" (the 8G and 16G cards are different products).
+
+    VRAM comes from the item name; when the name has none, the chip's only VRAM
+    size from ``SINGLE_VRAM_GB`` is used. A chip with several VRAM sizes and no
+    VRAM in the name returns ``None`` (not guessed).
+    """
     chip = gpu_chip(name, group)
     if not chip:
         return None
-    vram = gpu_vram(name)
-    return f"{chip} {vram}G" if vram else chip
+    vram = gpu_vram(name) or SINGLE_VRAM_GB.get(chip)
+    return f"{chip} {vram}G" if vram else None
 
 
 # ---------------------------------------------------------------- CPU
