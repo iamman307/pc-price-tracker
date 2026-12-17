@@ -1,5 +1,5 @@
 {
-"fetched_at": "2026-12-17T16:30:27+08:00",
+"fetched_at": "2026-12-18T00:38:51+08:00",
 "categories": [
  {"name": "品牌小主機、AIO｜VR虛擬", "slug": "aio-vr", "count": 172},
  {"name": "筆電｜平板｜穿戴配件", "slug": "cat-2c008d", "count": 338},
@@ -2240,8 +2240,8 @@
  {"id": "29ce3efc57", "name": "｛DELL P1917S｝〈1A1H1P/IPS/四年保〉", "category": "螢幕｜投影機｜壁掛", "group": "19吋(1280*1024)(5:4)〈亮暗點保固視廠商保固條款而定〉", "price": 4990, "prev_price": null, "our_prev_price": null, "changed_at": "2026-12-12T00:16:39+08:00", "flags": ["◆", "★"]},
  {"id": "7af94f3fe5", "name": "｛AOPEN 20E0Q｝〈1A1H/TN〉", "category": "螢幕｜投影機｜壁掛", "group": "20吋(16:9)〈亮暗點保固視廠商保固條款而定〉", "price": 1899, "prev_price": null, "our_prev_price": null, "changed_at": "2026-12-12T00:16:39+08:00", "flags": ["◆", "★"]},
  {"id": "800c677a89", "name": "｛MSI PRO MP225 E12VL｝〈1A1H/VA/120Hz〉", "category": "螢幕｜投影機｜壁掛", "group": "22吋(1920*1080)(16:9)〈亮暗點保固視廠商保固條款而定〉", "price": 1888, "prev_price": 2388, "our_prev_price": null, "changed_at": "2026-12-12T00:16:39+08:00", "flags": ["◆", "★"]},
- {"id": "74e0a4d465", "name": "｛Acer EK220Q E3｝〈1A1H/IPS/100Hz〉", "category": "螢幕｜投影機｜壁掛", "group": "22吋(1920*1080)(16:9)〈亮暗點保固視廠商保固條款而定〉", "price": 1811, "prev_price": 1888, "our_prev_price": null, "changed_at": "2026-12-12T00:16:39+08:00", "flags": ["◆", "★"]},
- {"id": "7e8981637c", "name": "｛Acer EK220Q J0｝〈1A1H/VA/120Hz〉", "category": "螢幕｜投影機｜壁掛", "group": "22吋(1920*1080)(16:9)〈亮暗點保固視廠商保固條款而定〉", "price": 1899, "prev_price": 1811, "our_prev_price": 1811, "changed_at": "2026-12-16T21:31:07+08:00", "flags": ["◆", "★"]},
+ {"id": "74e0a4d465", "name": "｛Acer EK220Q E3｝〈1A1H/IPS/100Hz〉", "category": "螢幕｜投影機｜壁掛", "group": "22吋(1920*1080)(16:9)〈亮暗點保固視廠商保固條款而定〉", "price": 1799, "prev_price": 1811, "our_prev_price": 1811, "changed_at": "2026-12-18T00:38:51+08:00", "flags": ["下殺到 1/10 23:59", "◆", "★"]},
+ {"id": "7e8981637c", "name": "｛Acer EK220Q J0｝〈1A1H/VA/120Hz〉", "category": "螢幕｜投影機｜壁掛", "group": "22吋(1920*1080)(16:9)〈亮暗點保固視廠商保固條款而定〉", "price": 1777, "prev_price": 1899, "our_prev_price": 1899, "changed_at": "2026-12-18T00:38:51+08:00", "flags": ["下殺到 1/10 23:59", "◆", "★"]},
  {"id": "d23f7b6d91", "name": "｛Acer KA222Q J0｝〈1A1H/VA/120Hz/含喇叭〉", "category": "螢幕｜投影機｜壁掛", "group": "22吋(1920*1080)(16:9)〈亮暗點保固視廠商保固條款而定〉", "price": 2188, "prev_price": null, "our_prev_price": null, "changed_at": "2026-12-12T00:16:39+08:00", "flags": ["◆", "★"]},
  {"id": "76eca758e4", "name": "｛Acer UT222Q E｝〈1A1H1P/IPS/100Hz/含喇叭〉10點觸控螢幕", "category": "螢幕｜投影機｜壁掛", "group": "22吋(1920*1080)(16:9)〈亮暗點保固視廠商保固條款而定〉", "price": 7499, "prev_price": null, "our_prev_price": null, "changed_at": "2026-12-12T00:16:39+08:00", "flags": ["◆", "★"]},
  {"id": "32a8c0e921", "name": "｛AOPEN 22CL1Q J0｝〈1A1H/VA/120Hz〉", "category": "螢幕｜投影機｜壁掛", "group": "22吋(1920*1080)(16:9)〈亮暗點保固視廠商保固條款而定〉", "price": 1761, "prev_price": 1799, "our_prev_price": null, "changed_at": "2026-12-12T00:16:39+08:00", "flags": ["◆", "★"]},
