@@ -11,6 +11,9 @@
 #     id 或 match（擇一）＋ 選填 category／group：寫法同 config/watchlist.yml，
 #               符合的品項取最低價。強烈建議填 category，找不到時才能列出同分類最接近的 3 筆。
 #     qty:      （選填）數量，預設 1
+#     fallback: （選填）替代品。上面的規則找不到時才用，寫法一樣（label ＋ id 或 match …），
+#               頁面會標「替代」。有替代品就算完整配單，可以跟當初的總價比較。
+#     include_bundle: （選填）預設 true：任搭價、限搭機這類「要一起買」的價格也算，因為整台本來就是一起買。
 #
 # 正規式建議用單引號包起來；(?=.*A)(?=.*B) 表示 A 和 B 都要出現（順序不拘），(?!.*RGB) 表示不能有 RGB。
 
@@ -39,6 +42,10 @@
       label: ASUS DUAL RTX 4060 Ti 8G
       category: '顯示卡'
       match: '(?=.*(華碩|ASUS))(?=.*DUAL)(?=.*4060\s*Ti)(?=.*8G)'
+      fallback:
+        label: RTX 5060 Ti 8G 最低價
+        category: '顯示卡'
+        match: '(?=.*5060\s*Ti)(?=.*[^0-9]8G)(?!.*16G)'
     - part: 機殼
       label: ASUS A31
       category: '機殼'
@@ -47,6 +54,10 @@
       label: SilverStone 1200W 白金
       category: '電源供應器'   # 只寫 '電源' 也會抓到「CASE 機殼(+電源)」
       match: '(?=.*(銀欣|SilverStone))(?=.*1200W)(?=.*白金)'
+      fallback:
+        label: 1200W 白金 最低價
+        category: '電源供應器'
+        match: '(?=.*1200W)(?=.*白金)'
     - part: 散熱器
       label: Thermalright Burst Assassin 120
       category: '散熱'

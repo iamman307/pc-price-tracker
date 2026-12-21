@@ -164,14 +164,14 @@ def test_similar_name_in_same_category_is_recorded_not_merged(tmp_path, result, 
     nxt = copy.deepcopy(base)
     victim = next(i for i in nxt.items if len(i.name) > 30)
     old_id, old_name = victim.id, victim.name
-    victim.name = old_name + " B"  # small edit -> new id, similar name
+    victim.name = old_name + " 展示品"  # a display unit is not the same thing -> similar, not linked
     victim.id = coolpc.make_id(victim.name)
     assert victim.id != old_id
 
     upd = run(tmp_path, nxt, T2)
     assert len(upd.new_renames) == 1
     r = load(tmp_path, "renames.json")[0]
-    assert (r["old_id"], r["new_id"], r["reason"]) == (old_id, victim.id, "similar_name")
+    assert (r["old_id"], r["new_id"], r["reason"], r["linked"]) == (old_id, victim.id, "similar_name", False)
     assert r["similarity"] >= 0.9 and r["category"] == victim.category
     # not merged: both ids stay in the catalogue, old one inactive
     items = load(tmp_path, "items.json")
@@ -195,9 +195,9 @@ def test_similar_name_in_other_category_is_not_a_rename(tmp_path, result, base):
     assert upd.new_renames == []
 
 
-def test_cross_category_duplicate_id_reassignment_is_detected(tmp_path):
-    """PR1 known limitation: the first of two same-name listings in different
-    categories is delisted, so the second one inherits the plain id."""
+def test_cross_category_duplicate_keeps_its_id(tmp_path):
+    """The first of two same-name listings in different categories is delisted, so
+    the parser gives the second one the plain id. It must keep its own history."""
     key = "Some Product 16GB"
     plain = coolpc.make_id(key)
 
@@ -216,14 +216,96 @@ def test_cross_category_duplicate_id_reassignment_is_detected(tmp_path):
     inherited.id = plain
     upd = run(tmp_path, res([inherited, *filler]), T2)
 
-    assert len(upd.new_renames) == 1
-    r = upd.new_renames[0]
-    assert (r["old_id"], r["new_id"], r["category"], r["reason"]) == (
-        "qualified1", plain, "B", "id_reassigned")
-    # the id moved to category B: logged as a first appearance there
     b_slug = load(tmp_path, "categories.json")["B"]
-    assert [T2, plain, "1200"] in read_csv(tmp_path / "prices" / f"{b_slug}.csv")
-    assert load(tmp_path, "items.json")[plain]["category"] == "B"
+    assert upd.linked == 1 and upd.price_changes == 0
+    # the plain hash still belongs to category A, so the alias is limited to B
+    assert load(tmp_path, "aliases.json") == {f"{plain}@{b_slug}": "qualified1"}
+    items = load(tmp_path, "items.json")
+    assert items["qualified1"]["active"] is True and items["qualified1"]["category"] == "B"
+    assert items[plain]["active"] is False and items[plain]["category"] == "A"
+
+    # both are back: everyone has their own id again
+    upd = run(tmp_path, res([copy.deepcopy(first), copy.deepcopy(second), *filler]), "2026-12-12T10:17:00+08:00")
+    ids = {(i["category"], i["name"]): i["id"] for i in upd.latest["items"]}
+    assert ids[("A", key)] == plain and ids[("B", key)] == "qualified1"
+
+
+# -- edited names keep their history --------------------------------------------
+
+def _rename(result, old_name, new_name):
+    it = next(i for i in result.items if i.name == old_name)
+    it.name = new_name
+    it.id = coolpc.make_id(new_name)
+    return it
+
+
+def test_edited_name_keeps_id_and_history(tmp_path, result, base):
+    """The 9600X case (2026-12-15/16): reworded, then cheaper, then marked 任搭價."""
+    old = next(i for i in base.items if "9600X" in i.name and i.category == "處理器 CPU")
+    n0, price0 = old.name, old.price
+    n1, n2 = n0.replace("具RDNA內顯", "帶內顯"), n0.replace("具RDNA內顯", "帶內顯~任搭價~")
+    assert len({n0, n1, n2}) == 3
+    run(tmp_path, result, T1)
+
+    p1 = copy.deepcopy(base)
+    raw1 = _rename(p1, n0, n1).id
+    upd = run(tmp_path, p1, T2)
+    assert (upd.linked, upd.price_changes, upd.new_items, upd.delisted) == (1, 0, [], [])
+    assert load(tmp_path, "aliases.json") == {raw1: old.id}
+
+    p2 = copy.deepcopy(base)
+    it = _rename(p2, n0, n2)
+    raw2, it.price = it.id, price0 - 900
+    t3 = "2026-12-12T10:17:00+08:00"
+    upd = run(tmp_path, p2, t3)
+    assert upd.linked == 1 and upd.new_items == []
+    assert load(tmp_path, "aliases.json") == {raw1: old.id, raw2: old.id}  # both point at the first id
+
+    rows = [r for r in read_csv(tmp_path / "prices" / "cpu.csv") if r[1] == old.id]
+    assert rows == [[T1, old.id, str(price0)], [t3, old.id, str(price0 - 900)]]
+    cur = next(i for i in load(tmp_path, "latest.json")["items"] if i["id"] == old.id)
+    assert (cur["name"], cur["price"], cur["our_prev_price"], cur["changed_at"]) == (n2, price0 - 900, price0, t3)
+    rec = load(tmp_path, "items.json")[old.id]
+    assert rec["first_seen"] == T1 and rec["name"] == n2 and rec["active"] is True
+    log = load(tmp_path, "renames.json")
+    assert [(r["old_id"], r["new_id"], r["linked"]) for r in log] == [(old.id, raw1, True), (old.id, raw2, True)]
+
+    # the original wording comes back: same product, nothing to link
+    upd = run(tmp_path, copy.deepcopy(base), "2026-12-13T10:17:00+08:00")
+    assert upd.linked == 0 and upd.new_items == [] and upd.price_changes == 1
+    # and the edited one again: the known alias is enough
+    upd = run(tmp_path, copy.deepcopy(p2), "2026-12-14T10:17:00+08:00")
+    assert upd.linked == 0 and upd.new_items == [] and upd.delisted == []
+
+
+def test_original_and_edited_name_listed_together_stay_apart(tmp_path, result, base):
+    old = next(i for i in base.items if "9600X" in i.name and i.category == "處理器 CPU")
+    n1 = old.name.replace("具RDNA內顯", "帶內顯")
+    run(tmp_path, result, T1)
+    p1 = copy.deepcopy(base)
+    raw1 = _rename(p1, old.name, n1).id
+    run(tmp_path, p1, T2)
+    both = copy.deepcopy(p1)
+    both.items.append(copy.deepcopy(old))
+    upd = run(tmp_path, both, "2026-12-12T10:17:00+08:00")
+    by_name = {i["name"]: i["id"] for i in upd.latest["items"]}
+    assert by_name[old.name] == old.id and by_name[n1] == raw1
+    assert len({i["id"] for i in upd.latest["items"]}) == len(upd.latest["items"])
+
+
+def test_renamed_category_keeps_its_slug_and_history(tmp_path, result, base):
+    run(tmp_path, result, T1)
+    nxt = copy.deepcopy(base)
+    for c in nxt.categories:
+        if c.name == "處理器 CPU":
+            c.name = "處理器 CPU / 散熱組合"
+    for i in nxt.items:
+        if i.category == "處理器 CPU":
+            i.category = "處理器 CPU / 散熱組合"
+    upd = run(tmp_path, nxt, T2)
+    cats = load(tmp_path, "categories.json")
+    assert cats["處理器 CPU / 散熱組合"] == cats["處理器 CPU"] == "cpu"
+    assert (upd.price_changes, upd.new_items, upd.delisted, upd.new_renames) == (0, [], [], [])
 
 
 # -- guard --------------------------------------------------------------------
@@ -254,12 +336,24 @@ def test_category_drop_over_20_percent_is_refused(tmp_path, result, base):
 
 
 def _rename_all(result, share):
-    """Change the names (and so the ids) of the first `share` of the items, like an id_key rule change."""
+    """Replace the names (and so the ids) of the first `share` of the items beyond recognition."""
     n = int(len(result.items) * share)
-    for it in result.items[:n]:
-        it.name = it.name + " Ⅱ"
+    for k, it in enumerate(result.items[:n]):
+        it.name = f"另一個商品 QX{k * 7919}"
         it.id = coolpc.make_id(it.name)
     return result
+
+
+def test_mass_cosmetic_edit_is_linked_not_refused(tmp_path, result, base):
+    """coolpc rewording every name must not trip the guard: the histories continue."""
+    run(tmp_path, result, T1)
+    nxt = copy.deepcopy(base)
+    for it in nxt.items:
+        it.name = it.name + "《年終慶》"
+        it.id = coolpc.make_id(it.name)
+    upd = run(tmp_path, nxt, T2)
+    assert upd.linked > len(base.items) * 0.95
+    assert upd.price_changes < len(base.items) * 0.05
 
 
 def test_mass_id_change_is_refused_quickly(tmp_path, result, base):

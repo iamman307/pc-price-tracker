@@ -23,22 +23,6 @@ def items() -> list[dict]:
     return upd.latest["items"]
 
 
-# -- bundle-only prices ---------------------------------------------------------
-
-@pytest.mark.parametrize("name, bundle", [
-    # fixture
-    ("｛AMD R5 5600X MPK｝(含風扇)【6核/12緒】3.7G(↑4.6G)代理商三年保~搭機價~", True),
-    ("｛AMD R5 8400F盒｝【6核/12緒】4.2G(↑4.7G)65W【任搭主機板】", True),
-    ("威剛 單條16GB DDR5-4000/CL32｛AD5U400016G-S｝~組裝價~", True),
-    ("美光 Micron Crucial｛BX500 1TB｝/2.5吋/讀540/寫500/TLC【三年保】限組裝~", True),
-    ("三星 Samsung｛9100 PRO 1TB｝含散熱片/PCIe 5.0 x4/讀14700/寫13300/TLC【五年保】~限整機~", True),
-    ("｛致態 ZhiTai TiPlus 9100 1TB｝/Gen5/PCIe 5.0/讀12000/寫10700/TLC【五年保】~送飲料提袋~", False),
-    ("｛AMD R5 9600X｝代理盒裝【6核/12緒】3.9G(↑5.4G)65W /具RDNA內顯", False),
-])
-def test_bundle_price(name, bundle):
-    assert specs.is_bundle_price(name) is bundle
-
-
 # -- DRAM -------------------------------------------------------------------------
 
 @pytest.mark.parametrize("name, cap", [

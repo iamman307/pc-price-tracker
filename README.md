@@ -59,7 +59,7 @@ ntfy 設好 `NTFY_TOPIC` secret 後，可以在「Actions → ntfy-test → Run 
 
 網站「行情」頁（`site/market.html`）有兩層，規格見 docs/PLAN.md §3.4：
 
-- **同款連鎖指數**（每個分類）：只比上次與這次都在架的同一品項，取漲跌比中位數連乘，起始 = 100。
+- **同款連鎖指數**（每個分類）：只比上次與這次都在架的同一品項，取漲跌比的幾何平均連乘，起始 = 100。
 - **單位化行情**：DRAM（DDR5／DDR4 每 GB、16G×2 套條）、SSD（NVMe／SATA 每 GB、1TB、2TB）、HDD（每 TB）、
   GPU（各晶片家族中位數）、CPU（各型號最低價）。
 
