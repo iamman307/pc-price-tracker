@@ -27,6 +27,7 @@
 "cpu-ryzen-9-9950x3d": {"label": "Ryzen 9 9950X3D", "group": "cpu", "unit": "NT$", "stat": "min"},
 "cpu-ryzen-9-9950x3d2": {"label": "Ryzen 9 9950X3D2", "group": "cpu", "unit": "NT$", "stat": "min"},
 "cpu-threadripper-9960x": {"label": "Threadripper 9960X", "group": "cpu", "unit": "NT$", "stat": "min"},
+"cpu-threadripper-9970x": {"label": "Threadripper 9970X", "group": "cpu", "unit": "NT$", "stat": "min"},
 "cpu-threadripper-9980x": {"label": "Threadripper 9980X", "group": "cpu", "unit": "NT$", "stat": "min"},
 "cpu-threadripper-pro-9955wx": {"label": "Threadripper PRO 9955WX", "group": "cpu", "unit": "NT$", "stat": "min"},
 "cpu-threadripper-pro-9965wx": {"label": "Threadripper PRO 9965WX", "group": "cpu", "unit": "NT$", "stat": "min"},
