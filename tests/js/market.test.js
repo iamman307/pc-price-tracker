@@ -56,46 +56,68 @@ test("fmtUnit", () => {
   assert.equal(PT.fmtUnit(null, "NT$"), "—");
 });
 
-// -- 型號行情的漲跌、樣本少警示 ------------------------------------------------------
+// -- 型號行情 -----------------------------------------------------------------------
 
 const UNIT = PT.parseTable([
   "ts,series,value,n,kind,bundle_min,bundle_kind,idx",
   "2026-12-12T00:16:39+08:00,gpu-rtx-5060-ti-16g,28990,8,,,,100.00",
   "2026-12-19T15:58:21+08:00,gpu-rtx-5060-ti-16g,29990,9,,,,100.00",
+  "2026-12-12T00:16:39+08:00,gpu-cheaper,20000,5,,,,100.00",
+  "2026-12-19T15:58:21+08:00,gpu-cheaper,22000,6,,,,95.00",
   "2026-12-12T00:16:39+08:00,cpu-ryzen-5-9600x,8150,1,,,,100.00",
   "2026-12-16T21:31:07+08:00,cpu-ryzen-5-9600x,7250,1,任搭價,,,88.96",
-  "2026-12-12T00:16:39+08:00,cpu-x,5000,2,,,,100.00",
-  "2026-12-16T21:31:07+08:00,cpu-x,4000,3,,,,100.00",
   "2026-12-12T00:16:39+08:00,cpu-gone,100,1,,,,100.00",
   "2026-12-16T21:31:07+08:00,cpu-gone,,0,,,,",
 ].join("\n"));
 const median = { stat: "median" }, min = { stat: "min" };
+const trend = (id, meta, rows) => PT.unitTrend(rows || UNIT, id, meta).map((p) => p.v);
 
-test("unitChange: a median that moved because a card was added is not a price change", () => {
-  const c = PT.unitChange(UNIT, "gpu-rtx-5060-ti-16g", median, now, 30);
-  assert.deepEqual([c.pct, c.partial], [0, true]);   // the page used to say +3.4%
+test("unitTrend: a card added to the list is not a price change", () => {
+  // the median went from 28,990 to 29,990, but nobody changed a price; the page used to say +3.4%
+  assert.deepEqual(trend("gpu-rtx-5060-ti-16g", median), [29990, 29990]);
+  // the same cards got 5% cheaper while a dear one was added: the line ends at today's median and falls
+  const [was, is] = trend("gpu-cheaper", median);
+  assert.equal(is, 22000);
+  assert.ok(Math.abs(is / was - 0.95) < 1e-9);
 });
 
-test("unitChange: CPU compares the lowest price, also with a single listing", () => {
-  const c = PT.unitChange(UNIT, "cpu-ryzen-5-9600x", min, now, 30);
-  assert.deepEqual([c.from, c.to], [8150, 7250]);    // used to be hidden because n < 3
-  assert.equal(PT.fmtMove(c.pct), "▼ 11.0%");
-  // a cheaper listing of the same model appeared: that is the price now
-  assert.equal(PT.unitChange(UNIT, "cpu-x", min, now, 30).to, 4000);
-  assert.equal(PT.unitChange(UNIT, "cpu-gone", min, now, 30), null);
-  assert.equal(PT.unitChange(UNIT, "nope", min, now, 30), null);
+test("unitTrend: CPU is the lowest price itself", () => {
+  assert.deepEqual(trend("cpu-ryzen-5-9600x", min), [8150, 7250]);
+  assert.equal(PT.fmtMove(PT.changeOver(PT.unitTrend(UNIT, "cpu-ryzen-5-9600x", min), now, 30).pct), "▼ 11.0%");
+  assert.deepEqual(trend("nope", min), []);
 });
 
-test("unitChange: rows from before v0.10.0 have no idx and fall back to the value", () => {
+test("unitTrend: a model that is gone ends with no data and has no change", () => {
+  assert.deepEqual(trend("cpu-gone", min), [100, null]);
+  assert.deepEqual(trend("cpu-gone", median), [100, null]);
+  assert.equal(PT.changeOver(PT.unitTrend(UNIT, "cpu-gone", min), now, 30), null);
+});
+
+test("unitTrend: rows from before v0.10.0 have no idx and fall back to the median", () => {
   const old = PT.parseTable("ts,series,value,n\n2026-12-12T00:16:39+08:00,g,100,5\n2026-12-14T00:04:38+08:00,g,110,5");
-  assert.ok(Math.abs(PT.unitChange(old, "g", median, now, 30).pct - 0.1) < 1e-9);
+  assert.deepEqual(trend("g", median, old), [100, 110]);
 });
 
-test("sampleWarning: medians of 1 or 2 listings only", () => {
-  assert.equal(PT.sampleWarning(1, "median"), "⚠ 樣本少（n=1）");
-  assert.equal(PT.sampleWarning(2, "median"), "⚠ 樣本少（n=2）");
-  for (const n of [0, 3, 68, "", undefined]) assert.equal(PT.sampleWarning(n, "median"), null);
-  assert.equal(PT.sampleWarning(1, "min"), null);    // a CPU model normally has one listing
+test("sampleText: medians say how many listings they are made of", () => {
+  assert.deepEqual([1, 2, 3, 27].map((n) => PT.sampleText(n, "median")), ["只有 1 款", "只有 2 款", "3 款", "27 款"]);
+  for (const n of [0, "", undefined]) assert.equal(PT.sampleText(n, "median"), "");
+  assert.equal(PT.sampleText(1, "min"), "");    // a CPU model normally has one listing
+});
+
+test("bundleOffer: only when it is cheaper than the price next to it", () => {
+  const rows = PT.parseTable(["ts,series,value,n,kind,bundle_min,bundle_kind,idx",
+    "2026-12-22T03:50:38+08:00,ti,52990,1,,47990,限搭機,100.00",
+    "2026-12-22T03:50:38+08:00,nvme,6666,35,,10499,限整機,98.10",
+    "2026-12-22T03:50:38+08:00,none,17990,27,,,,99.80",
+    "2026-12-22T03:50:38+08:00,gone,,0,,47990,限搭機,"].join("\n"));
+  assert.deepEqual(rows.map(PT.bundleOffer), ["限搭機 $47,990", "", "", ""]);
+  assert.equal(PT.bundleOffer({}), "");
+});
+
+test("unitQuery: the label as search words", () => {
+  const cases = { "RTX 5060 Ti 16G": "RTX 5060 Ti 16G", "DDR5 16G×2 套條": "DDR5 16G*2", "DDR5 桌上型 每 GB": "DDR5", "NVMe SSD 1TB": "NVMe 1TB",
+    "傳統硬碟 每 TB": "" };
+  for (const [label, q] of Object.entries(cases)) assert.equal(PT.unitQuery(label), q);
 });
 
 // -- 最近一次調價 ------------------------------------------------------------------
@@ -110,38 +132,35 @@ const CHAIN_MIXED = [
   "2026-12-16T05:44:50+08:00,cpu,30,1.000000,100.0000,0,1,0,4",
 ].join("\n");
 
-test("movesOf/fmtMoves read by header; old rows show —", () => {
+test("movesOf reads by header; rows from before v0.9.0 have none", () => {
   const rows = PT.parseTable(CHAIN_MIXED);
   assert.equal(rows[0].up, "");                // 舊列：欄位不存在 -> 空字串
   assert.equal(PT.movesOf(rows[0]), null);
-  assert.equal(PT.fmtMoves(rows[0]), "—");
   assert.deepEqual(PT.movesOf(rows[2]), { up: 3, down: 5, added: 2, removed: 1 });
-  assert.equal(PT.fmtMoves(rows[2]), "↑3 ↓5");
-  assert.equal(PT.fmtMoves(null), "—");
+  assert.equal(PT.movesOf(null), null);
   // a reordered header still works (by name, not position)
   const re = PT.parseTable("up,down,ts,category,added,removed\n7,2,2026-12-16T05:44:50+08:00,ram,0,0");
-  assert.equal(PT.fmtMoves(re[0]), "↑7 ↓2");
-  // blank cells (first fetch ever) -> —
-  const blank = PT.parseTable("ts,category,matched,ratio,index,up,down,added,removed\n2026-12-12T00:16:39+08:00,ram,0,,100.0000,,,,");
-  assert.equal(PT.fmtMoves(blank[0]), "—");
+  assert.deepEqual(PT.movesOf(re[0]), { up: 7, down: 2, added: 0, removed: 0 });
+});
+
+test("movesSince adds up one category", () => {
+  const rows = PT.parseTable(CHAIN_MIXED + "\n2026-12-17T05:44:50+08:00,ram,120,1.000000,100.0000,1,0,0,0");
+  assert.deepEqual(PT.movesSince(rows, "ram", 0), { up: 4, down: 5 });
+  assert.deepEqual(PT.movesSince(rows, "ram", Date.parse("2026-12-17T00:00:00+08:00")), { up: 1, down: 0 });
+  assert.equal(PT.movesSince(rows.slice(0, 2), "ram", 0), null);
 });
 
 test("chainSummary adds up the latest fetch only", () => {
   const sum = PT.chainSummary(PT.parseTable(CHAIN_MIXED));
   assert.equal(sum.ts, "2026-12-16T05:44:50+08:00");
   assert.deepEqual([sum.changed, sum.up, sum.down, sum.added, sum.removed], [9, 3, 6, 2, 5]);
-  const text = PT.fmtChainSummary(sum);
-  // the time is in Asia/Taipei (fmtDate's own format, which varies a little by ICU)
-  assert.ok(text.startsWith(`最近一次抓取（${PT.fmtDate(Date.parse("2026-12-16T05:44:50+08:00"), true)}）：`), text);
-  assert.match(PT.fmtDate(sum.t, true), /2026.12.16.*05:44/);
-  assert.match(text, /全站 9 件調價、3 件漲、6 件跌、2 件新增、5 件下架$/);
+  assert.equal(PT.fmtChainSummary(sum), "最近一次檢查全站有 9 件調價：漲 3、跌 6。");
+  assert.equal(PT.fmtChainSummary(Object.assign({}, sum, { changed: 0 })), "最近一次檢查全站沒有調價。");
 });
 
-test("chainSummary on old-only data says —", () => {
+test("chainSummary without counts says nothing", () => {
   const old = CHAIN_MIXED.split("\n").slice(0, 3).join("\n");
-  const sum = PT.chainSummary(PT.parseTable(old));
-  assert.equal(sum.changed, null);
-  assert.match(PT.fmtChainSummary(sum), /：—（調價統計從 v0\.9\.0 之後的抓取開始記錄）$/);
+  assert.equal(PT.fmtChainSummary(PT.chainSummary(PT.parseTable(old))), "");
   assert.equal(PT.chainSummary([]), null);
-  assert.equal(PT.fmtChainSummary(null), "還沒有抓取資料。");
+  assert.equal(PT.fmtChainSummary(null), "");
 });

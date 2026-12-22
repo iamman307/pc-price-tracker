@@ -13,7 +13,7 @@
   /** app shell files cached at install (relative to the scope) */
   SW.SHELL = [
     "./", "index.html", "item.html", "builds.html", "market.html",
-    "style.css", "lib.js", "common.js", "app.js", "item.js", "builds.js", "market.js", "sw-lib.js",
+    "style.css", "lib.js", "common.js", "chart.js", "app.js", "item.js", "builds.js", "market.js", "sw-lib.js",
     "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",
     "icons/icon-512-maskable.png", "icons/apple-touch-icon.png",
   ];

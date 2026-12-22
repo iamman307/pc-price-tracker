@@ -34,6 +34,12 @@ mkdir -p /tmp/www && cp -R site/. /tmp/www/ && cp -R data /tmp/www/data && pytho
 
 > GitHub Pages 在免費方案需要 repo 是 public；第一次使用要到 Settings → Pages 把 Source 設成「GitHub Actions」。
 
+三個頁面，手機的切換鈕在下面：
+
+- **找零件**（`index.html`）：近 7 天降價／漲價的商品、搜尋、依分類看全部商品。點進去是商品頁（`item.html`）：現價落在記錄以來最低和最高之間的哪裡、走勢圖、每次調價。
+- **行情**（`market.html`）：各分類走勢、各型號行情。點一列就在下面展開大圖。
+- **我的主機**（`builds.html`）：現在重買一台要多少錢。
+
 ### 價位標籤
 
 拿現價跟同一件商品自己的歷史比，用時間加權（撐 3 週的價格比撐 1 天的重要）。門檻在 `site/lib.js` 的 `PT.STANDING`：
@@ -66,15 +72,16 @@ ntfy 設好 `NTFY_TOPIC` secret 後，可以在「Actions → ntfy-test → Run 
 
 ## 配單估價
 
-編輯 `config/builds.yml`，網站「配單」頁會顯示各零件現價、合計與當初購入價的差額，以及每天的配單總價走勢。
+編輯 `config/builds.yml`，網站「我的主機」頁會顯示各零件現價、合計與當初購入價的差額，以及每天的配單總價走勢。
+原價屋沒賣的零件可以用 `fallback` 指定替代品。
 
 ## 行情指數
 
-網站「行情」頁（`site/market.html`）有兩層，規格見 docs/PLAN.md §3.4：
+網站「行情」頁有兩層，規格見 docs/PLAN.md §3.4：
 
-- **同款連鎖指數**（每個分類）：只比上次與這次都在架的同一品項，取漲跌比的幾何平均連乘，起始 = 100。
-- **單位化行情**：DRAM（DDR5／DDR4 每 GB、16G×2 套條）、SSD（NVMe／SATA 每 GB、1TB、2TB）、HDD（每 TB）、
+- **各分類走勢**（同款連鎖指數）：只比上次與這次都在架的同一品項，取漲跌比的幾何平均連乘，起始 = 100。
+- **型號行情**：DRAM（DDR5／DDR4 每 GB、16G×2 套條）、SSD（NVMe／SATA 每 GB、1TB、2TB）、HDD（每 TB）、
   GPU（各晶片家族中位數）、CPU（各型號最低價）。
 
-頁面上有「限制說明」：同款指數看不到新世代換代的隱含漲跌；DRAM/SSD 是零售行情不是合約價。
+頁面最下面的「怎麼算的」有說明：同款指數看不到新世代換代的隱含漲跌；DRAM/SSD 是零售行情不是合約價。
 

@@ -12,6 +12,11 @@ and a DRAM/SSD index. See `docs/PLAN.md` for the full spec.
   unless the plan says otherwise. Tests with `pytest` in `tests/`.
 - Frontend in `site/`: plain HTML/CSS/vanilla JS, no build step. Chart library from cdn.jsdelivr.net only.
   Mobile-first (owner mostly uses a phone). UI text in 繁體中文（台灣用語）.
+  - `lib.js`: pure functions, tested in `tests/js`. `common.js`: loading data and the shared pieces (`App.itemRow`, `App.move`,
+    `App.tag`, `App.spark`). `chart.js`: the one line chart. Page scripts only put these together.
+  - ▲▼ and % only for changes we recorded ourselves, always with colour *and* symbol. Anything explained only in a `title`
+    does not exist on a phone.
+  - Check every UI change at 412, 360 and 1280 px, dark and light: no sideways scrolling, tap targets at least 36 px.
 - The page is Big5 (decode as `cp950`, `errors="replace"`). Never assume UTF-8.
 
 ## Scraping etiquette

@@ -2,11 +2,12 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>零件價格追蹤</title>
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0a66c2">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,31 +17,37 @@
 </head>
 <body>
 <header>
-  <h1>原價屋零件價格追蹤</h1>
-  <nav>
-    <a href="index.html" aria-current="page">價格</a>
-    <a href="builds.html">配單</a>
-    <a href="market.html">行情</a>
+  <h1>零件價格追蹤</h1>
+  <p id="updated" class="checked"></p>
+  <nav aria-label="頁面">
+    <a href="index.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>找零件</a>
+    <a href="market.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9"/></svg>行情</a>
+    <a href="builds.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9.5 7h5M9.5 10.5h5M12 17h.01"/></svg>我的主機</a>
   </nav>
 </header>
 <main>
-  <div class="controls">
-    <input id="q" type="search" placeholder="搜尋品名，例：DDR5 32G、5070 Ti" autocomplete="off" enterkeyhint="search">
-    <select id="cat" aria-label="分類"><option value="">全部分類</option></select>
-    <select id="sort" aria-label="排序">
-      <option value="page">原價屋順序</option>
-      <option value="priceAsc">價格：低 → 高</option>
-      <option value="priceDesc">價格：高 → 低</option>
-      <option value="recent">最近變動</option>
+  <p id="status" class="status" hidden></p>
+  <div class="search">
+    <input id="q" type="search" placeholder="搜尋型號、品牌或分類" aria-label="搜尋" autocomplete="off" enterkeyhint="search">
+    <button id="clear" type="button" aria-label="清除搜尋" hidden>✕</button>
+  </div>
+  <div id="cats" class="chips" role="group" aria-label="分類"></div>
+  <div id="views" class="seg" role="group" aria-label="顯示"></div>
+  <div class="bar">
+    <h2 id="heading" aria-live="polite"></h2>
+    <select id="sort" class="pick" aria-label="排序" hidden>
+      <option value="page">預設順序</option>
+      <option value="priceAsc">價格低到高</option>
+      <option value="priceDesc">價格高到低</option>
+      <option value="recent">最近調價</option>
     </select>
   </div>
-  <p id="status" class="status" hidden></p>
-  <p id="count" class="count"></p>
-  <ul id="list" class="list"></ul>
-  <button id="more" class="more" type="button" hidden>顯示更多</button>
+  <ul id="list" class="rows"></ul>
+  <div id="empty" class="empty" hidden></div>
+  <button id="more" class="more" type="button" hidden></button>
 </main>
 <footer>
-  <span id="updated"></span> · 資料來源：原價屋 coolpc.com.tw
+  <p>資料來源：<a href="https://www.coolpc.com.tw/evaluate.php" rel="noopener">原價屋線上估價</a>，每天檢查兩次</p>
   <p class="install">加到主畫面：Android Chrome 選單 →「安裝應用程式」；iPhone Safari 分享 →「加入主畫面」</p>
 </footer>
 <script src="lib.js"></script>

@@ -24,10 +24,11 @@ def png_info(path: Path) -> tuple[int, int, int]:
     return w, h, colour
 
 
-def css_var(name: str) -> str:
-    m = re.search(rf"--{name}:\s*(#[0-9a-fA-F]{{3,6}})", CSS)  # first match = light theme
-    assert m, name
-    return m.group(1).lower()
+def css_var(name: str, dark: bool = False) -> str:
+    """A colour of style.css; it is set twice, first for the light theme, then for the dark one."""
+    found = re.findall(rf"--{name}:\s*(#[0-9a-fA-F]{{3,6}})", CSS)
+    assert len(found) == 2, name
+    return found[dark].lower()
 
 
 def expand(c: str) -> str:
@@ -51,7 +52,8 @@ def test_manifest_fields():
 
 
 def test_manifest_colours_match_style_css():
-    assert expand(MANIFEST["theme_color"]) == expand(css_var("accent"))
+    # the bar around the page looks like the page while the app starts
+    assert expand(MANIFEST["theme_color"]) == expand(css_var("bg"))
     assert expand(MANIFEST["background_color"]) == expand(css_var("bg"))
 
 
@@ -80,6 +82,7 @@ class _Head(HTMLParser):
         super().__init__()
         self.links: dict[str, str] = {}
         self.metas: dict[str, str] = {}
+        self.theme: dict[str, str] = {}  # media query -> theme-color
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -87,6 +90,8 @@ class _Head(HTMLParser):
             self.links[a["rel"]] = a.get("href", "")
         if tag == "meta" and a.get("name"):
             self.metas[a["name"]] = a.get("content", "")
+            if a["name"] == "theme-color":
+                self.theme[a.get("media", "")] = expand(a.get("content", ""))
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda p: p.name)
@@ -98,7 +103,8 @@ def test_page_has_pwa_head(page):
     assert h.links.get("apple-touch-icon") == "icons/apple-touch-icon.png"
     for ref in h.links.values():
         assert is_relative(ref) or ref.startswith("https://cdn.jsdelivr.net/"), ref
-    assert expand(h.metas.get("theme-color", "")) == expand(css_var("accent"))
+    assert h.theme == {"(prefers-color-scheme: light)": expand(css_var("bg")),
+                       "(prefers-color-scheme: dark)": expand(css_var("bg", dark=True))}
     assert h.metas.get("apple-mobile-web-app-capable") == "yes"
     assert h.metas.get("apple-mobile-web-app-title") == MANIFEST["short_name"]
     assert h.metas.get("apple-mobile-web-app-status-bar-style")
@@ -121,6 +127,15 @@ def test_service_worker_registered_relatively_and_safely():
     # a failure must never break the site: inside try/catch and .catch()
     block = COMMON_JS[COMMON_JS.index('"serviceWorker" in navigator'):]
     assert "try {" in block and ".catch(" in block
+
+
+def test_every_file_of_the_pages_is_cached_for_offline_use():
+    lib = (SITE / "sw-lib.js").read_text(encoding="utf-8")
+    shell = set(re.findall(r'"([^"]+)"', lib[lib.index("SW.SHELL = ["):lib.index("];", lib.index("SW.SHELL = ["))]))
+    files = {p.name for p in SITE.iterdir() if p.is_file()} - {"sw.js"}  # the browser checks the worker itself
+    assert files <= shell, files - shell
+    for path in shell - {"./"}:
+        assert (SITE / path).exists(), path
 
 
 def test_service_worker_uses_relative_paths_only():

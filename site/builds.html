@@ -2,12 +2,13 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>配單估價｜零件價格追蹤</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>我的主機｜零件價格追蹤</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.min.css">
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0a66c2">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,25 +18,26 @@
 </head>
 <body>
 <header>
-  <h1>原價屋零件價格追蹤</h1>
-  <nav>
-    <a href="index.html">價格</a>
-    <a href="builds.html" aria-current="page">配單</a>
-    <a href="market.html">行情</a>
+  <h1>零件價格追蹤</h1>
+  <p id="updated" class="checked"></p>
+  <nav aria-label="頁面">
+    <a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>找零件</a>
+    <a href="market.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9"/></svg>行情</a>
+    <a href="builds.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9.5 7h5M9.5 10.5h5M12 17h.01"/></svg>我的主機</a>
   </nav>
 </header>
 <main>
   <p id="status" class="status" hidden></p>
   <div id="builds"></div>
-  <p class="note">每個零件取 <code>config/builds.yml</code> 規則符合的品項中最低價；改配單請編輯該檔。</p>
 </main>
 <footer>
-  <span id="updated"></span> · 資料來源：原價屋 coolpc.com.tw
+  <p>資料來源：<a href="https://www.coolpc.com.tw/evaluate.php" rel="noopener">原價屋線上估價</a>，每天檢查兩次</p>
   <p class="install">加到主畫面：Android Chrome 選單 →「安裝應用程式」；iPhone Safari 分享 →「加入主畫面」</p>
 </footer>
 <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js"></script>
 <script src="lib.js"></script>
 <script src="common.js"></script>
+<script src="chart.js"></script>
 <script src="builds.js"></script>
 </body>
 </html>

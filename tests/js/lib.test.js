@@ -18,43 +18,6 @@ test("seriesFor filters by id and sorts", () => {
   assert.deepEqual(PT.seriesFor(rows, "a").map((p) => p.price), [100, 90]);
 });
 
-test("stats: min/max/30-day change", () => {
-  const s = [
-    { t: now - 60 * DAY, price: 1000 },
-    { t: now - 40 * DAY, price: 1200 },  // in effect 30 days ago
-    { t: now - 20 * DAY, price: 800 },
-    { t: now - 5 * DAY, price: 900 },
-  ];
-  const st = PT.stats(s, now, 30);
-  assert.equal(st.current, 900);
-  assert.deepEqual([st.min, st.minAt], [800, now - 20 * DAY]);
-  assert.deepEqual([st.max, st.maxAt], [1200, now - 40 * DAY]);
-  assert.equal(st.change.from, 1200);
-  assert.equal(st.change.partial, false);
-  assert.ok(Math.abs(st.change.pct - -0.25) < 1e-9);
-});
-
-test("stats: young item measures from first price", () => {
-  const s = [{ t: now - 3 * DAY, price: 500 }, { t: now - DAY, price: 550 }];
-  const st = PT.stats(s, now, 30);
-  assert.equal(st.change.partial, true);
-  assert.equal(st.change.since, now - 3 * DAY);
-  assert.ok(Math.abs(st.change.pct - 0.1) < 1e-9);
-});
-
-test("stats: min/max keep the first time reached", () => {
-  const s = [{ t: 1, price: 5 }, { t: 2, price: 7 }, { t: 3, price: 5 }];
-  const st = PT.stats(s, 10, 30);
-  assert.equal(st.minAt, 1);
-  assert.equal(PT.stats([], 10), null);
-});
-
-test("stepData extends last price to now", () => {
-  const [xs, ys] = PT.stepData([{ t: 1000, price: 1 }, { t: 2000, price: 2 }], 5000);
-  assert.deepEqual(xs, [1, 2, 5]);
-  assert.deepEqual(ys, [1, 2, 2]);
-});
-
 test("sale / suspect / formatting", () => {
   assert.ok(PT.isSale({ flags: ["下殺到 12/31"] }));
   assert.ok(PT.isSuspect({ flags: ["suspect"] }));
@@ -64,6 +27,10 @@ test("sale / suspect / formatting", () => {
   assert.deepEqual([PT.fmtMove(-0.1104), PT.fmtMove(0.004), PT.fmtMove(0.0004), PT.fmtMove(null)],
     ["▼ 11.0%", "▲ 0.4%", "持平", "—"]);
   assert.deepEqual([PT.moveClass(-0.11), PT.moveClass(0.004), PT.moveClass(0.0004)], ["down", "up", "flat"]);
+  // one listing: 72,912 -> 72,888 is a price cut, however small
+  assert.deepEqual([PT.fmtMove(-0.0003, true), PT.moveClass(-0.0003, true)], ["▼ 0.0%", "down"]);
+  assert.deepEqual([PT.fmtMove(0, true), PT.moveClass(0, true)], ["持平", "flat"]);
+  assert.equal(PT.spaced("看全部CPU，改用RTX 5060 Ti 8G最低價"), "看全部 CPU，改用 RTX 5060 Ti 8G 最低價");
 });
 
 test("dates are Asia/Taipei, 24-hour", () => {
@@ -80,6 +47,79 @@ test("freshness: late after 30 hours", () => {
   assert.deepEqual(PT.freshness(t, t + 31 * 3600000), { stale: true, text: "12/22 03:50 之後沒更新" });
   assert.equal(PT.freshness(null, t), null);
   assert.equal(PT.freshness(NaN, t), null);
+});
+
+// ---- home page -------------------------------------------------------------------
+
+const CATS = [{ name: "筆電｜平板｜穿戴配件", slug: "cat-2c008d" }, { name: "處理器 CPU", slug: "cpu" }, { name: "顯示卡VGA", slug: "vga" }];
+const HOME = { q: "", cat: "", view: "down", sort: "page" };
+
+test("readState / writeState: every state survives the address", () => {
+  assert.deepEqual(PT.readState("", CATS), HOME);
+  assert.equal(PT.writeState(HOME), "");
+  const states = [{ view: "up" }, { cat: "vga", view: "all" }, { cat: "cpu", view: "all", sort: "priceAsc" }, { q: "5070 Ti" },
+    { q: "9600X", cat: "cpu", sort: "priceDesc" }, { q: "金士頓 32G", view: "all" }].map((x) => Object.assign({}, HOME, x));
+  for (const s of states) assert.deepEqual(PT.readState(PT.writeState(s), CATS), s, PT.writeState(s));
+  // the order only belongs to a full list or a search
+  assert.equal(PT.writeState(Object.assign({}, HOME, { sort: "priceAsc" })), "");
+});
+
+test("readState: links from before v0.12.0 and nonsense", () => {
+  assert.equal(PT.readState("?cat=" + encodeURIComponent("處理器 CPU"), CATS).cat, "cpu");
+  assert.deepEqual(PT.readState("?sort=recent", CATS), Object.assign({}, HOME, { view: "all", sort: "recent" }));
+  assert.deepEqual(PT.readState("?cat=nope&view=x&sort=toString", CATS), HOME);
+  assert.deepEqual(PT.readState("?cat=cpu", undefined), HOME);
+});
+
+test("pickMovers: one direction, the parts first, biggest change first", () => {
+  const items = [{ id: "nb", category: "cat-2c008d", pct: -0.5 }, { id: "a", category: "cpu", pct: -0.02 }, { id: "b", category: "vga", pct: -0.11 },
+    { id: "c", category: "vga", pct: 0.03 }];
+  const ids = (cat, view) => PT.pickMovers(items, cat, view).map((l) => l.map((x) => x.id));
+  assert.deepEqual(ids("", "down"), [["b", "a"], ["nb"]]);
+  assert.deepEqual(ids("", "up"), [["c"], []]);
+  assert.deepEqual(ids("cat-2c008d", "down"), [["nb"], []]);
+  assert.deepEqual(ids("cpu", "up"), [[], []]);
+});
+
+test("categories: short labels and display order", () => {
+  assert.deepEqual([PT.catLabel("cpu", "處理器 CPU"), PT.catLabel("ups", "UPS不斷電"), PT.catLabel("x")], ["CPU", "UPS不斷電", "x"]);
+  assert.deepEqual(["ups", "vga", "cpu"].sort((a, b) => PT.coreRank(a) - PT.coreRank(b)), ["cpu", "vga", "ups"]);
+});
+
+// ---- charts ----------------------------------------------------------------------
+
+test("clip / relative: the change since a day, starting from the value valid then", () => {
+  const pts = [{ t: 0, v: 100 }, { t: 10, v: 110 }, { t: 20, v: 99 }];
+  assert.deepEqual(PT.clip(pts, 15), [{ t: 15, v: 110 }, { t: 20, v: 99 }]);
+  assert.deepEqual(PT.clip(pts, -5), pts);
+  assert.deepEqual(PT.clip(pts, 30), [{ t: 30, v: 99 }]);
+  assert.deepEqual(PT.relative(PT.clip(pts, 15)).map((p) => +p.v.toFixed(3)), [0, -0.1]);
+  assert.deepEqual(PT.relative([{ t: 1, v: null }]), []);
+});
+
+test("stepData: every x carries the value that was valid there", () => {
+  const [xs, ys] = PT.stepData([{ t: 0, v: 1 }, { t: 1000, v: 2 }], 2000, 4);
+  assert.deepEqual(xs, [0, 0.5, 1, 1.5, 2]);
+  assert.deepEqual(ys, [1, 1, 2, 2, 2]);
+  assert.deepEqual(PT.stepData([{ t: 0, v: 1 }, { t: 1000, v: null }], 2000, 2)[1], [1, null, null]);
+  assert.deepEqual(PT.stepData([], 2000), [[], []]);
+  assert.deepEqual(PT.stepData([{ t: 5000, v: 7 }], 5000)[1], [7]);
+});
+
+test("yRange: never from zero, room above and below a flat price", () => {
+  assert.deepEqual(PT.yRange([100, null, 100], 2), [98, 102]);
+  assert.deepEqual(PT.yRange([100, 200], 2), [90, 210]);
+  assert.deepEqual(PT.yRange([null], 2), [0, 1]);
+});
+
+test("sparkPath: stepped, on a shared scale, cut where the data stops", () => {
+  const o = { from: 0, to: 100, span: 0.02, w: 100, h: 28 };
+  assert.equal(PT.sparkPath([{ t: 0, v: 0 }, { t: 50, v: 0.01 }], o), "M0.0 14.0H50.0V8.0H100.0");
+  assert.equal(PT.sparkPath([{ t: 0, v: 0 }, { t: 50, v: null }], o), "M0.0 14.0H50.0");
+  assert.equal(PT.sparkPath([{ t: 0, v: -0.5 }], o), "M0.0 26.0H100.0");  // beyond the scale: at the edge
+  assert.equal(PT.sparkPath([], o), "");
+  assert.equal(PT.spanOf([[{ v: 0.01 }, { v: null }], [{ v: -0.03 }]], 0.02), 0.03);
+  assert.equal(PT.spanOf([[]], 0.02), 0.02);
 });
 
 // ---- listings --------------------------------------------------------------------
@@ -248,5 +288,6 @@ test("standingLabel: learning never says cheap or expensive", () => {
   assert.deepEqual([lab.cls, lab.text], ["learning", "才記錄 3 天"]);
   assert.equal(lab.facts, "記錄以來最低 $480（12/30）、最高 $500（12/28）；滿 14 天才判斷高低");
   const fresh = PT.standingLabel(PT.priceStanding([P(0.2, 500)], 500, { now }), "NT$", now);
+  assert.equal(PT.fmtDay(PT.learnedAt(at(3.5)), now), "2027/01/11");
   assert.deepEqual([fresh.text, fresh.facts], ["剛開始記錄", "記錄 1 天，價格沒變過；滿 14 天才判斷高低"]);
 });
