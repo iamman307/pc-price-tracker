@@ -118,8 +118,9 @@
   const breakable = (spec) => spec.replace(/\//g, "/\u200b");
 
   /**
-   * One listing as a link. x: {id, name, price, move: {from, pct, at} | null, lead, shopPrev, flags, over}
-   * lead goes in front of the grey spec line, over is a small line above the title.
+   * One listing as a link. x: {id, name, price, move: {from, pct, at} | null, lead, shopPrev, flags, over, below}
+   * lead goes in front of the grey spec line, over is a small line above the title, below is
+   * what stands under the price instead of the last change.
    */
   function itemRow(x) {
     const n = PT.splitName(x.name);
@@ -129,7 +130,7 @@
         el("span", { class: "r" }, [x.lead, breakable(n.spec)].filter(Boolean).join("｜"))),
       // the words that qualify the price stand next to it
       el("span", { class: "p" }, el("b", null, tag(n.bundle), PT.isSale(x) ? tag("下殺") : null,
-        PT.isSuspect(x) ? tag("待確認", true) : null, PT.fmtPrice(x.price)), moveLines(x.move),
+        PT.isSuspect(x) ? tag("待確認", true) : null, PT.fmtPrice(x.price)), x.below || moveLines(x.move),
         x.shopPrev != null ? el("small", { class: "muted" }, "標示前價 " + PT.fmtPrice(x.shopPrev)) : null)));
   }
 

@@ -408,6 +408,17 @@
     return [xs, full, part];
   };
 
+  /**
+   * What a part cost when the build was bought: {text, pct} or null. pct is today's price
+   * against it; null when only the sum with another part is known or nothing is sold now.
+   */
+  PT.boughtFor = (p) => {
+    if (p.purchase_price == null) return null;
+    const price = PT.fmtPrice(p.purchase_price);
+    if (p.purchase_with) return { text: `當初和${p.purchase_with}共 ${price}`, pct: null };
+    return { text: `當初 ${price}`, pct: p.subtotal == null ? null : p.subtotal / p.purchase_price - 1 };
+  };
+
   /** headline for an incomplete build quote, or null when every part was found */
   PT.buildShortfall = (b) => {
     if (b.complete !== false) return null;

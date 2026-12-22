@@ -38,6 +38,58 @@ def test_default_build_config(my_build):
     assert all(p.rule.category is not None for p in my_build.parts)
 
 
+def test_what_each_part_cost(my_build):
+    paid = {p.part: p.purchase_price for p in my_build.parts}
+    assert paid == {"CPU": 8050, "主機板": 3690, "記憶體": 3288, "SSD": 3380, "顯示卡": 13690,
+                    "機殼": 2679, "電源": 3690, "散熱器": 2679}
+    # only the sum of these two is known; it counts once
+    assert (part(my_build, "機殼").purchase_with, part(my_build, "散熱器").purchase_with) == ("散熱器", "機殼")
+    assert sum(paid.values()) - 2679 == my_build.purchase_total
+
+
+TWO = ("- id: a\n  name: x\n  purchase_total: {total}\n  parts:\n"
+       "    - {{part: a, label: b, match: c{a}}}\n    - {{part: d, label: e, match: f{d}}}\n")
+
+
+@pytest.mark.parametrize("total, a, d, msg", [
+    (300, ", purchase_price: 0", "", "purchase_price 必須是正數"),
+    (300, ", purchase_price: true", "", "purchase_price 必須是正數"),
+    (300, ", purchase_price: 100", ", purchase_price: 100", "加起來是 200"),
+    (300, ", purchase_price: 300, purchase_with: d", ", purchase_price: 300", "互相指到"),
+    (300, ", purchase_price: 300, purchase_with: x", "", "互相指到"),
+    (300, ", purchase_price: 300, purchase_with: a", "", "互相指到"),
+    (300, ", purchase_price: 300, purchase_with: d", ", purchase_price: 200, purchase_with: a", "互相指到"),
+])
+def test_bad_purchase_prices(tmp_path, total, a, d, msg):
+    p = tmp_path / "b.yml"
+    p.write_text(TWO.format(total=total, a=a, d=d), encoding="utf-8")
+    with pytest.raises(builds.ConfigError, match=msg):
+        builds.load_builds(p)
+
+
+@pytest.mark.parametrize("a, d", [
+    ("", ""),
+    (", purchase_price: 100", ""),                              # the others are not known: nothing to add up
+    (", purchase_price: 100", ", purchase_price: 200"),
+    (", purchase_price: 300, purchase_with: d", ", purchase_price: 300, purchase_with: a"),
+])
+def test_good_purchase_prices(tmp_path, a, d):
+    p = tmp_path / "b.yml"
+    p.write_text(TWO.format(total=300, a=a, d=d), encoding="utf-8")
+    assert builds.load_builds(p)[0].purchase_total == 300
+
+
+def test_quote_carries_purchase_prices(tmp_path, items):
+    p = tmp_path / "b.yml"
+    p.write_text("- id: a\n  name: x\n  parts:\n"
+                 "    - {part: CPU, label: 9600X, match: 9600X, purchase_price: 8050}\n"
+                 "    - {part: 沒有的, label: 沒有, match: 絕對沒有這個, purchase_price: 100}\n"
+                 "    - {part: 沒寫的, label: 9600X, match: 9600X}\n", encoding="utf-8")
+    q = builds.quote(builds.load_builds(p)[0], items)
+    assert [x.get("purchase_price") for x in q["parts"]] == [8050, 100, None]
+    assert "purchase_price" not in q["parts"][2] and "purchase_with" not in q["parts"][0]
+
+
 @pytest.mark.parametrize("text, msg", [
     ("- name: x\n  parts: [{part: a, label: b, match: c}]\n", "id"),
     ("- id: Bad_ID\n  name: x\n  parts: [{part: a, label: b, match: c}]\n", "小寫"),

@@ -171,6 +171,18 @@ test("buildChartData: incomplete days are split out so they do not look like a d
   assert.deepEqual(part, [null, 30000, null]);
 });
 
+test("boughtFor: what a part cost, against today's price", () => {
+  const cpu = PT.boughtFor({ purchase_price: 8050, subtotal: 7250 });
+  assert.equal(cpu.text, "當初 $8,050");
+  assert.equal(PT.fmtMove(cpu.pct, true), "▼ 9.9%");
+  assert.equal(PT.fmtMove(PT.boughtFor({ purchase_price: 3288, subtotal: 19000 }).pct, true), "▲ 477.9%");
+  // not sold now: nothing to compare with
+  assert.deepEqual(PT.boughtFor({ purchase_price: 13690, subtotal: null }), { text: "當初 $13,690", pct: null });
+  // only the sum with another part is known: a percentage would be wrong
+  assert.deepEqual(PT.boughtFor({ purchase_price: 2679, purchase_with: "散熱器", subtotal: 2390 }), { text: "當初和散熱器共 $2,679", pct: null });
+  assert.equal(PT.boughtFor({ subtotal: 100 }), null);
+});
+
 test("buildShortfall: headline only when parts are missing", () => {
   const b = { complete: false, parts_found: 6, parts_total: 8, total: 42128, purchase_total: 50000,
               missing: ["顯示卡", "電源"] };
