@@ -73,7 +73,7 @@ ntfy 設好 `NTFY_TOPIC` secret 後，可以在「Actions → ntfy-test → Run 
 ## 配單估價
 
 編輯 `config/builds.yml`，網站「我的主機」頁會顯示各零件現價、合計與當初購入價的差額，以及每天的配單總價走勢。
-原價屋沒賣的零件可以用 `fallback` 指定替代品。
+原價屋沒賣的零件可以用 `fallback` 指定替代品，`purchase_price` 是每個零件當初花多少。
 
 ## 行情指數
 

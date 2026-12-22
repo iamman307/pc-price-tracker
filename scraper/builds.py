@@ -13,6 +13,10 @@ finds is counted as a *substitute* and marked as such. When that finds nothing
 either, the part is reported as "原價屋已無此品項" with its last known price and the
 3 items of the same category that are closest to the part's ``label``.
 
+``purchase_price`` of a part is what it cost when the build was bought; when only
+the sum of two parts is known, both carry the sum and ``purchase_with`` names the
+other one. If every part has one, they must add up to ``purchase_total``.
+
 A build with a missing part is *incomplete*: its ``total`` only adds up the
 parts that were found, so ``diff``/``pct`` against the purchase price are left
 ``null`` (comparing a partial total with the full purchase price would look
@@ -66,6 +70,8 @@ class Part:
     rule: Rule
     qty: int = 1
     fallback: Fallback | None = None
+    purchase_price: int | None = None  # for all pieces of this part
+    purchase_with: str | None = None   # the price is the sum with this other part
 
 
 @dataclass
@@ -82,6 +88,33 @@ def _need_str(d: dict, key: str, where: str) -> str:
     if not isinstance(v, str) or not v.strip():
         raise ConfigError(f"{where}: 缺少 {key}")
     return v.strip()
+
+
+def _price(d: dict, key: str, where: str) -> int | None:
+    v = d.get(key)
+    if v is None:
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
+        raise ConfigError(f"{where}: {key} 必須是正數")
+    return int(v)
+
+
+def _check_purchase(b: Build, where: str) -> None:
+    """Prices of parts bought together point at each other, and all prices add up to the total."""
+    by_name = {p.part: p for p in b.parts}
+    for p in b.parts:
+        if p.purchase_with is None:
+            continue
+        other = by_name.get(p.purchase_with)
+        if other is None or other is p or other.purchase_with != p.part or not p.purchase_price \
+                or other.purchase_price != p.purchase_price:
+            raise ConfigError(f"{where}: {p.part} 的 purchase_with 要寫另一個零件，兩邊互相指到，purchase_price 都填合計")
+    if b.purchase_total is None or any(p.purchase_price is None for p in b.parts):
+        return
+    paid = {frozenset((p.part, p.purchase_with or p.part)): p.purchase_price for p in b.parts}
+    if sum(paid.values()) != b.purchase_total:
+        raise ConfigError(f"{where}: 各零件的 purchase_price 加起來是 {sum(paid.values()):,}，"
+                          f"跟 purchase_total {b.purchase_total:,} 不一樣")
 
 
 def load_builds(path: Path) -> list[Build]:
@@ -106,10 +139,7 @@ def load_builds(path: Path) -> list[Build]:
         if bid in ids:
             raise ConfigError(f"{where}: id {bid} 重複")
         ids.add(bid)
-        total = b.get("purchase_total")
-        if total is not None and (isinstance(total, bool) or not isinstance(total, (int, float))
-                                  or total <= 0):
-            raise ConfigError(f"{where}: purchase_total 必須是正數")
+        total = _price(b, "purchase_total", where)
         raw_parts = b.get("parts")
         if not isinstance(raw_parts, list) or not raw_parts:
             raise ConfigError(f"{where}: parts 不能是空的")
@@ -129,10 +159,13 @@ def load_builds(path: Path) -> list[Build]:
             if isinstance(qty, bool) or not isinstance(qty, int) or qty < 1:
                 raise ConfigError(f"{pw}: qty 必須是正整數")
             parts.append(Part(part=_need_str(p, "part", pw), label=_need_str(p, "label", pw),
-                              rule=rule, qty=qty, fallback=fallback))
-        builds.append(Build(id=bid, name=_need_str(b, "name", where), parts=parts,
-                            purchased=str(b["purchased"]) if b.get("purchased") else None,
-                            purchase_total=int(total) if total is not None else None))
+                              rule=rule, qty=qty, fallback=fallback,
+                              purchase_price=_price(p, "purchase_price", pw),
+                              purchase_with=str(p["purchase_with"]) if p.get("purchase_with") else None))
+        build = Build(id=bid, name=_need_str(b, "name", where), parts=parts,
+                      purchased=str(b["purchased"]) if b.get("purchased") else None, purchase_total=total)
+        _check_purchase(build, where)
+        builds.append(build)
     return builds
 
 
@@ -185,6 +218,10 @@ def quote(build: Build, items: list[dict], prev: dict | None = None, prev_at: st
         hits = p.rule.find(items)
         entry = {"part": p.part, "label": p.label, "qty": p.qty, "found": bool(hits), "substitute": False,
                  "item": None, "subtotal": None}
+        if p.purchase_price is not None:
+            entry["purchase_price"] = p.purchase_price
+            if p.purchase_with:
+                entry["purchase_with"] = p.purchase_with
         if not hits:
             old = was.get(p.part) or {}
             if old.get("found") and not old.get("substitute"):
