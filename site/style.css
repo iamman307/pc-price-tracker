@@ -1,13 +1,13 @@
 :root {
   --bg: #fff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea; --card: #f6f6f8;
   --accent: #0a66c2; --up: #d70015; --down: #1a7f37; --sale: #b25000;
-  --ref-low: rgba(26, 127, 55, .45); --ref-mid: rgba(110, 110, 115, .5);
+  --ref-low: rgba(26, 127, 55, .45);
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #111113; --fg: #f2f2f7; --muted: #a1a1a6; --line: #2c2c2e; --card: #1c1c1e;
           --accent: #4ea1ff; --up: #ff6961; --down: #4cd964; --sale: #ffb340;
-          --ref-low: rgba(76, 217, 100, .45); --ref-mid: rgba(161, 161, 166, .5); }
+          --ref-low: rgba(76, 217, 100, .45); }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg);
@@ -35,7 +35,9 @@ footer .install { margin: .4rem 0 0; font-size: .75rem; }
 .list .meta { grid-column: 1; color: var(--muted); font-size: .78rem; }
 .list .price { grid-row: 1 / span 2; grid-column: 2; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .price .now { font-weight: 600; display: block; }
-.price .prev { color: var(--muted); font-size: .8rem; text-decoration: line-through; }
+.price .prev { color: var(--muted); font-size: .8rem; }
+.price .prev.up { color: var(--up); } .price .prev.down { color: var(--down); }
+footer .late { color: var(--sale); }
 .up { color: var(--up); } .down { color: var(--down); }
 .badge { display: inline-block; font-size: .7rem; padding: 0 .35rem; border-radius: .3rem; margin-left: .3rem;
          vertical-align: middle; border: 1px solid currentColor; }
@@ -90,9 +92,8 @@ main section + section { margin-top: 1.4rem; }
 .standing .ic { font-size: .72rem; }
 .standing.low { color: var(--down); }
 .standing.high { color: var(--up); }
-.standing.mid { color: var(--fg); }
+.standing.mid, .standing.flat { color: var(--fg); }
 .standing.learning { color: var(--muted); border-style: dashed; font-weight: 500; }
 .standing-detail { color: var(--muted); font-size: .8rem; margin: .25rem 0 .4rem; }
 td .standing { margin-top: .15rem; }
-td .standing-pct { display: block; color: var(--muted); font-size: .72rem; }
 .stat .standing { margin-top: .2rem; }

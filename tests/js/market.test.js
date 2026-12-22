@@ -56,7 +56,49 @@ test("fmtUnit", () => {
   assert.equal(PT.fmtUnit(null, "NT$"), "—");
 });
 
-// -- v0.9.0: 最近一次調價、樣本少警示 ------------------------------------------------
+// -- 型號行情的漲跌、樣本少警示 ------------------------------------------------------
+
+const UNIT = PT.parseTable([
+  "ts,series,value,n,kind,bundle_min,bundle_kind,idx",
+  "2026-12-12T00:16:39+08:00,gpu-rtx-5060-ti-16g,28990,8,,,,100.00",
+  "2026-12-19T15:58:21+08:00,gpu-rtx-5060-ti-16g,29990,9,,,,100.00",
+  "2026-12-12T00:16:39+08:00,cpu-ryzen-5-9600x,8150,1,,,,100.00",
+  "2026-12-16T21:31:07+08:00,cpu-ryzen-5-9600x,7250,1,任搭價,,,88.96",
+  "2026-12-12T00:16:39+08:00,cpu-x,5000,2,,,,100.00",
+  "2026-12-16T21:31:07+08:00,cpu-x,4000,3,,,,100.00",
+  "2026-12-12T00:16:39+08:00,cpu-gone,100,1,,,,100.00",
+  "2026-12-16T21:31:07+08:00,cpu-gone,,0,,,,",
+].join("\n"));
+const median = { stat: "median" }, min = { stat: "min" };
+
+test("unitChange: a median that moved because a card was added is not a price change", () => {
+  const c = PT.unitChange(UNIT, "gpu-rtx-5060-ti-16g", median, now, 30);
+  assert.deepEqual([c.pct, c.partial], [0, true]);   // the page used to say +3.4%
+});
+
+test("unitChange: CPU compares the lowest price, also with a single listing", () => {
+  const c = PT.unitChange(UNIT, "cpu-ryzen-5-9600x", min, now, 30);
+  assert.deepEqual([c.from, c.to], [8150, 7250]);    // used to be hidden because n < 3
+  assert.equal(PT.fmtMove(c.pct), "▼ 11.0%");
+  // a cheaper listing of the same model appeared: that is the price now
+  assert.equal(PT.unitChange(UNIT, "cpu-x", min, now, 30).to, 4000);
+  assert.equal(PT.unitChange(UNIT, "cpu-gone", min, now, 30), null);
+  assert.equal(PT.unitChange(UNIT, "nope", min, now, 30), null);
+});
+
+test("unitChange: rows from before v0.10.0 have no idx and fall back to the value", () => {
+  const old = PT.parseTable("ts,series,value,n\n2026-12-12T00:16:39+08:00,g,100,5\n2026-12-14T00:04:38+08:00,g,110,5");
+  assert.ok(Math.abs(PT.unitChange(old, "g", median, now, 30).pct - 0.1) < 1e-9);
+});
+
+test("sampleWarning: medians of 1 or 2 listings only", () => {
+  assert.equal(PT.sampleWarning(1, "median"), "⚠ 樣本少（n=1）");
+  assert.equal(PT.sampleWarning(2, "median"), "⚠ 樣本少（n=2）");
+  for (const n of [0, 3, 68, "", undefined]) assert.equal(PT.sampleWarning(n, "median"), null);
+  assert.equal(PT.sampleWarning(1, "min"), null);    // a CPU model normally has one listing
+});
+
+// -- 最近一次調價 ------------------------------------------------------------------
 
 const CHAIN_MIXED = [
   "ts,category,matched,ratio,index,up,down,added,removed",
@@ -67,35 +109,6 @@ const CHAIN_MIXED = [
   "2026-12-16T05:44:50+08:00,ram,120,1.000000,100.0000,3,5,2,1",
   "2026-12-16T05:44:50+08:00,cpu,30,1.000000,100.0000,0,1,0,4",
 ].join("\n");
-
-test("MIN_SAMPLES is 3 and fewSamples marks 1..2 only", () => {
-  assert.equal(PT.MIN_SAMPLES, 3);
-  assert.equal(PT.fewSamples(1), true);
-  assert.equal(PT.fewSamples(2), true);
-  assert.equal(PT.fewSamples(3), false);
-  assert.equal(PT.fewSamples(68), false);
-  assert.equal(PT.fewSamples(0), false);     // 已無在架，另外顯示
-  assert.equal(PT.fewSamples(""), false);
-  assert.equal(PT.fewSamples(undefined), false);
-  assert.equal(PT.sampleWarning(1), "⚠ 樣本少（n=1）");
-  assert.equal(PT.sampleWarning(3), null);
-});
-
-test("few samples: the 30-day change is hidden (rx-9070-16g case)", () => {
-  // 2 -> 1 sample: the cheap card was delisted, the median jumps +11.7%
-  const UNIT = [
-    "ts,series,value,n",
-    "2026-12-12T00:16:39+08:00,gpu-rx-9070-16g,29445,2",
-    "2026-12-15T01:31:00+08:00,gpu-rx-9070-16g,32890,1",
-  ].join("\n");
-  const rows = PT.parseTable(UNIT);
-  const pts = PT.pointsOf(rows, "series", "gpu-rx-9070-16g", "value");
-  const n = rows[rows.length - 1].n;
-  assert.ok(PT.changeOver(pts, now, 30).pct > 0.11);   // what the page used to show
-  assert.equal(PT.fewSamples(n), true);
-  // the page renders pctCell(null) -> "—"; fmtPct(null) is the same text
-  assert.equal(PT.fmtPct(PT.fewSamples(n) ? null : PT.changeOver(pts, now, 30).pct), "—");
-});
 
 test("movesOf/fmtMoves read by header; old rows show —", () => {
   const rows = PT.parseTable(CHAIN_MIXED);

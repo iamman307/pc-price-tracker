@@ -18,6 +18,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read   # 查最近一次成功抓價的時間（checked.json）
 
 concurrency:
   group: pages
@@ -27,12 +28,12 @@ jobs:
   deploy:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url || steps.deploy3.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: main   # workflow_run 要拿到 scrape 剛 commit 的最新 data/
 
@@ -43,6 +44,21 @@ jobs:
           if [ -d data ]; then cp -R data/. _site/data/; fi
           rm -f _site/data/README.md _site/data/alert_state.json _site/data/index/state.json
 
+      - name: Record when the shop was last checked
+        # 沒有調價時 scrape 不會 commit，資料時間就不動；網站用這個檔顯示真正檢查過的時間。
+        # 查不到就不寫，網站會改用資料時間。
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          AT=$(gh api "repos/$REPO/actions/workflows/scrape.yml/runs?status=success&per_page=1" \
+            --jq '.workflow_runs[0].updated_at // empty' || true)
+          if [ -n "$AT" ]; then
+            printf '{"checked_at": "%s"}\n' "$AT" | tee _site/data/checked.json
+          else
+            echo "::warning::查不到最近一次抓價的時間"
+          fi
+
       - name: Stamp the service worker with VERSION
         # 快取名稱 pcpt-v{VERSION} 只由 VERSION 檔決定，不在 sw.js 手動維護
         run: |
@@ -51,11 +67,27 @@ jobs:
           sed -i "s/__PCPT_VERSION__/${VERSION}/" _site/sw.js
           grep -q "const VERSION = \"${VERSION}\";" _site/sw.js || { echo "::error::sw.js 版本字串沒有寫入"; exit 1; }
 
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
+      # GitHub 偶爾會在上傳後立刻查不到 artifact（Fetching artifact metadata failed）。
+      # 等一下再試就好；只重試 deploy，不重新上傳（同名兩份會變成另一個錯誤）。
       - id: deploy
-        uses: actions/deploy-pages@v4
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - if: steps.deploy2.outcome == 'failure'
+        run: sleep 90
+      - id: deploy3
+        if: steps.deploy2.outcome == 'failure'
+        uses: actions/deploy-pages@v5
