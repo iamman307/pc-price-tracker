@@ -1,3 +1,4 @@
+/* bold is 700, not 600: Android has no semibold Chinese font and would mix plain Chinese with bold Latin */
 :root {
   --bg: #fff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea; --card: #f6f6f8;
   --accent: #0a66c2; --up: #d70015; --down: #1a7f37; --sale: #b25000;
@@ -37,7 +38,7 @@ nav { position: fixed; inset: auto 0 0; display: flex; padding: 0 env(safe-area-
       background: var(--bg); border-top: 1px solid var(--line); }
 nav a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem;
         min-height: 56px; color: var(--muted); font-size: .8rem; }
-nav a[aria-current] { color: var(--accent); font-weight: 600; }
+nav a[aria-current] { color: var(--accent); font-weight: 700; }
 nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 main { max-width: 760px; margin: 0 auto; padding: .7rem var(--side); }
 main > section + section, main > .how { margin-top: 1.8rem; }
@@ -68,7 +69,7 @@ footer a { display: inline-block; padding: .55rem 0; }
 .chips::-webkit-scrollbar { display: none; }
 .chip { flex: none; min-height: 40px; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 20px; background: var(--card);
         font-size: .9rem; }
-.chip[aria-pressed="true"], .chip.on { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
+.chip[aria-pressed="true"], .chip.on { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 700; }
 select.chip { width: 7.4rem; }
 select.chip.on { width: 13rem; }
 @supports (field-sizing: content) { select.chip, select.chip.on { field-sizing: content; width: auto; max-width: 13rem; } }
@@ -78,7 +79,7 @@ select.chip.on { width: 13rem; }
 .seg { display: flex; margin-top: .4rem; border: 1px solid var(--line); border-radius: .6rem; overflow: hidden; font-size: .87rem; }
 .seg button { flex: 1; min-height: 42px; padding: 0 .3rem; text-align: center; font-variant-numeric: tabular-nums; }
 .seg button + button { border-left: 1px solid var(--line); }
-.seg button[aria-pressed="true"] { background: var(--card); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 600; }
+.seg button[aria-pressed="true"] { background: var(--card); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 700; }
 .seg button:focus-visible { outline-offset: -2px; }
 .pick { min-height: 44px; padding: 0 .6rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--card); font-size: .87rem; }
 .more { display: block; width: 100%; min-height: 48px; margin: .8rem 0; border: 1px solid var(--line); border-radius: .6rem;
@@ -91,11 +92,11 @@ select.chip.on { width: 13rem; }
 /* rows: what it is on the left, what it costs on the right */
 .rows { margin: 0; padding: 0; list-style: none; }
 .rows > li { border-bottom: 1px solid var(--line); }
-.rows > .group { padding: 1.1rem 0 .35rem; color: var(--muted); font-size: .82rem; font-weight: 600; }
+.rows > .group { padding: 1.1rem 0 .35rem; color: var(--muted); font-size: .82rem; font-weight: 700; }
 .item { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .8rem; align-content: center;
         min-height: 60px; padding: .6rem 0; color: var(--fg); }
 .item .k { grid-column: 1 / -1; color: var(--muted); font-size: .79rem; }
-.t { display: block; font-size: .97rem; font-weight: 600; overflow-wrap: anywhere; }
+.t { display: block; font-size: .97rem; font-weight: 700; overflow-wrap: anywhere; }
 .r { color: var(--muted); font-size: .79rem; overflow-wrap: anywhere;
      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .p { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -110,10 +111,10 @@ select.chip.on { width: 13rem; }
 .trend, .model { display: grid; align-items: center; width: 100%; padding: .35rem 0; }
 .trend { grid-template-columns: 4.1rem minmax(0, 1fr) 4.4rem 4.4rem; column-gap: .6rem; min-height: 48px; }
 .trends .wide .trend { grid-template-columns: 8.2rem minmax(0, 1fr) 4.1rem 4.1rem; }
-.trend .n { font-size: .95rem; font-weight: 600; }
+.trend .n { font-size: .95rem; font-weight: 700; }
 .wide .trend .n { font-size: .87rem; }
 .trend .v, .trend .c { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.trend .v { font-size: .92rem; font-weight: 600; }
+.trend .v { font-size: .92rem; font-weight: 700; }
 .trend .c { color: var(--muted); font-size: .79rem; }
 .model { grid-template-columns: minmax(0, 1fr) clamp(3rem, 16vw, 7rem) 6rem; column-gap: .8rem; min-height: 56px; }
 .gone .model { color: var(--muted); }
@@ -125,7 +126,7 @@ select.chip.on { width: 13rem; }
 .open { padding: .1rem 0 1rem; }
 .open p { margin: .3rem 0; font-size: .85rem; }
 .open a { display: inline-block; padding: .5rem 0; font-size: .9rem; }
-.badge { display: inline-flex; align-items: center; gap: .3rem; font-size: .82rem; font-weight: 600; white-space: nowrap; }
+.badge { display: inline-flex; align-items: center; gap: .3rem; font-size: .82rem; font-weight: 700; white-space: nowrap; }
 .badge .ic { font-size: .7em; }
 .badge.low { color: var(--down); } .badge.high { color: var(--up); } .badge.learning { color: var(--muted); font-weight: 500; }
 .marks { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .5rem; color: var(--muted); font-size: .79rem; }
@@ -154,7 +155,7 @@ select.chip.on { width: 13rem; }
                   background: var(--accent); }
 .range .ends { display: flex; justify-content: space-between; gap: 1rem; color: var(--muted); }
 .range .ends span:last-child { text-align: right; }
-.range .ends b { display: block; color: var(--fg); font-size: .95rem; font-weight: 600; }
+.range .ends b { display: block; color: var(--fg); font-size: .95rem; font-weight: 700; }
 .notes { margin: .8rem 0 0; padding: 0; list-style: none; color: var(--muted); font-size: .85rem; }
 .notes li { margin: .2rem 0; }
 .notes .warn { color: var(--sale); }

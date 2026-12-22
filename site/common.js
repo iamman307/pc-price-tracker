@@ -105,10 +105,13 @@
       lab.icon ? el("span", { class: "ic", "aria-hidden": "true" }, lab.icon) : null, lab.text);
   }
 
-  /** "12/16 ▼ 11.0%" and the price before it */
+  /**
+   * "12/16 ▼ 11.0%" and the shop's price before that change. Not just "原 $8,150": on the
+   * build page that reads as what the part cost when it was bought.
+   */
   function moveLines(m) {
     return m ? [el("small", null, el("span", { class: "muted" }, PT.fmtDay(m.at, Date.now()) + " "), move(m.pct, true)),
-      el("small", { class: "muted" }, "原 " + PT.fmtPrice(m.from))] : [];
+      el("small", { class: "muted" }, "調價前 " + PT.fmtPrice(m.from))] : [];
   }
 
   /** spec lists are one long word to a browser: let them wrap after a slash */
