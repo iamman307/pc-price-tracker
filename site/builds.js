@@ -1,100 +1,68 @@
-/* 配單估價：data/builds.json + data/builds_history.csv */
+/* 我的主機：data/builds.json + data/builds_history.csv */
 (function () {
   "use strict";
-  const { el } = App;
-  const $ = (id) => document.getElementById(id);
-  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const { $, el } = App;
 
-  function itemLink(it, text) {
-    return el("a", { href: "item.html?id=" + encodeURIComponent(it.id) }, text || it.name);
-  }
+  const moveOf = (it) => (it.prev && it.prev !== it.price
+    ? { from: it.prev, pct: (it.price - it.prev) / it.prev, at: Date.parse(it.at) } : null);
 
   function partRow(p) {
+    const qty = p.qty > 1 ? ` × ${p.qty}` : "";
     if (p.found) {
-      return el("tr", null,
-        el("td", null, el("div", { class: "k" }, p.part), itemLink(p.item),
-          p.qty > 1 ? el("div", { class: "note" }, "× " + p.qty) : null),
-        el("td", { class: "num" }, PT.fmtPrice(p.subtotal)));
+      const it = p.item;
+      return App.itemRow({ id: it.id, name: it.name, price: p.subtotal, move: moveOf(it),
+        over: p.part + qty + (p.substitute ? PT.spaced(`｜原價屋沒有${p.label}了，改用${p.substitute_label}`) : "") });
     }
-    const alts = (p.alternatives || []).map((a) =>
-      el("li", null, itemLink(a), " ", el("span", { class: "note" }, PT.fmtPrice(a.price))));
-    return el("tr", null,
-      el("td", null, el("div", { class: "k" }, p.part),
-        el("div", null, p.label),
-        el("div", { class: "up" }, "原價屋已無此品項"),
-        alts.length ? el("div", { class: "note" }, "同分類最接近：") : null,
-        alts.length ? el("ul", { class: "alts" }, alts) : null),
-      el("td", { class: "num" }, "—"));
+    const alts = p.alternatives || [];
+    return el("li", null, el("div", { class: "item" },
+      el("span", { class: "k" }, p.part + qty),
+      el("span", { class: "t" }, p.label),
+      el("span", { class: "r" }, "原價屋目前沒有這款" + (p.last ? `，最後看到 ${PT.fmtPrice(p.last.price)}（${PT.fmtDay(Date.parse(p.last.at), Date.now())}）` : "")),
+      el("span", { class: "p" }, el("b", null, "—"))),
+    alts.length ? el("p", { class: "hint" }, "接近的款式") : null,
+    alts.length ? el("ul", { class: "rows" }, alts.map((a) => App.itemRow({ id: a.id, name: a.name, price: a.price, move: moveOf(a) }))) : null);
   }
 
-  function drawHistory(box, rows) {
-    if (typeof uPlot === "undefined" || rows.length < 1) {
-      box.replaceChildren(el("p", { class: "note", text: rows.length ? "圖表元件載入失敗。" : "還沒有歷史資料。" }));
-      return;
-    }
-    // incomplete days go in their own series: a missing part must not read as a price drop
-    const data = PT.buildChartData(rows);
-    const muted = css("--muted"), line = css("--line");
-    const axis = { stroke: muted, grid: { stroke: line }, ticks: { stroke: line } };
-    const plot = new uPlot({
-      width: box.clientWidth || 320, height: 220,
-      tzDate: (ts) => uPlot.tzDate(new Date(ts * 1000), "Asia/Taipei"),
-      axes: [axis, Object.assign({}, axis, { size: 70, values: (u, v) => v.map((n) => PT.fmtPrice(n)) })],
-      series: [{},
-        { label: "配單總價", stroke: css("--accent"), width: 2, points: { show: rows.length < 40 },
-          value: (u, v) => (v == null ? "—" : PT.fmtPrice(v)) },
-        { label: "缺件時（不可比）", stroke: muted, width: 1, dash: [4, 4], points: { show: true },
-          value: (u, v) => (v == null ? "—" : PT.fmtPrice(v)) }],
-      cursor: { drag: { x: false, y: false } },
-    }, data, box);
-    let t;
-    window.addEventListener("resize", () => {
-      clearTimeout(t);
-      t = setTimeout(() => plot.setSize({ width: box.clientWidth, height: 220 }), 150);
-    });
+  /** "比 2025 年初買的 $38,467 貴 $26,631（▲ 69.2%）" */
+  function compare(b) {
+    if (b.diff == null) return null;
+    const then = PT.spaced(`${b.purchased || "當初"}買的 `) + PT.fmtPrice(b.purchase_total) + " ";
+    if (!b.diff) return el("p", { class: "change" }, PT.spaced("跟" + then) + "一樣。");
+    const more = b.diff > 0;
+    return el("p", { class: "change" }, PT.spaced("比" + then),
+      el("span", { class: "nowrap " + (more ? "up" : "down") }, `${more ? "貴" : "便宜"} ${PT.fmtPrice(Math.abs(b.diff))}（${PT.fmtMove(b.pct)}）`));
   }
 
-  function card(b, history) {
-    const shortfall = PT.buildShortfall(b);
-    const diffCls = b.diff > 0 ? "up" : b.diff < 0 ? "down" : "";
-    const chart = el("div", { class: "chart" });
-    const node = el("section", { class: "build" },
-      el("h2", { class: "title" }, b.name),
-      shortfall ? el("p", { class: "shortfall" }, shortfall) : null,
-      el("div", { class: "stats" },
-        el("div", { class: "stat" }, el("div", { class: "k" }, shortfall ? "已找到零件合計" : "現在重組價"),
-          el("div", { class: "v" }, PT.fmtPrice(b.total)),
-          el("div", { class: "s" }, shortfall ? `${b.parts_found}/${b.parts_total} 項，不是完整價格`
-            : `${b.parts_total} 個零件`)),
-        b.purchase_total ? el("div", { class: "stat" }, el("div", { class: "k" }, "當初購入"),
-          el("div", { class: "v" }, PT.fmtPrice(b.purchase_total)),
-          el("div", { class: "s" }, b.purchased || "")) : null,
-        b.diff != null ? el("div", { class: "stat" }, el("div", { class: "k" }, "差額"),
-          el("div", { class: "v " + diffCls }, (b.diff > 0 ? "+" : "") + PT.fmtPrice(b.diff).replace("$-", "-$")),
-          el("div", { class: "s" }, PT.fmtPct(b.pct))) : null),
-      el("table", { class: "parts" },
-        el("thead", null, el("tr", null, el("th", null, "零件"), el("th", { class: "num" }, "現價"))),
-        el("tbody", null, b.parts.map(partRow))),
-      el("h3", { class: "sub" }, "配單總價走勢（每天一筆；虛線是缺件的日子，總價偏低、不能比）"),
-      chart);
-    return { node, chart, rows: history.filter((r) => r.build === b.id) };
+  function build(b, history) {
+    const [xs, full, part] = PT.buildChartData(history.filter((r) => r.build === b.id));
+    const points = xs.map((x, i) => ({ t: x * 1000, v: full[i] }));
+    const missing = part.filter((v) => v != null).length;
+    const subs = b.parts.filter((p) => p.found && p.substitute).map((p) => p.part);
+    const chart = el("div");
+    $("builds").append(el("section", null,
+      el("h2", null, b.name),
+      el("p", { class: "now" }, el("b", null, PT.fmtPrice(b.total))),
+      b.complete === false ? el("p", { class: "change shortfall" }, PT.buildShortfall(b)) : compare(b),
+      subs.length ? el("p", { class: "hint" }, `現在重買一台的價格，含 ${subs.length} 項替代品（${subs.join("、")}）。`)
+        : b.complete === false ? null : el("p", { class: "hint" }, "現在重買一台的價格。"),
+      el("ul", { class: "rows" }, b.parts.map(partRow)),
+      el("h3", null, "總價走勢"),
+      chart,
+      missing ? el("p", { class: "hint" }, `有 ${missing} 天缺零件，總價不能比，沒有畫出來。`) : null));
+    App.chart(chart, { points, fmt: PT.fmtPrice, pad: b.total * 0.02 });
   }
 
   async function init() {
-    let doc;
+    let doc, history = [];
     try {
       doc = await App.getJSON("builds.json");
     } catch (e) {
-      return App.showError("還沒有配單資料（排程執行後才會出現），或讀取失敗：" + e.message);
+      return App.showError("配單資料讀取失敗，請檢查網路後再試一次。（" + e.message + "）");
     }
     App.setUpdated(doc.prices_at);
-    let history = [];
-    try {
-      history = PT.parseTable(await App.getText("builds_history.csv"));
-    } catch (e) { /* no history yet */ }
-    const cards = (doc.builds || []).map((b) => card(b, history));
-    $("builds").replaceChildren(...cards.map((c) => c.node));
-    for (const c of cards) drawHistory(c.chart, c.rows);
+    try { history = PT.parseTable(await App.getText("builds_history.csv")); } catch (e) { /* no history yet */ }
+    if (!(doc.builds || []).length) return App.showError("config/builds.yml 還沒有配單。");
+    for (const b of doc.builds) build(b, history);
   }
 
   init();

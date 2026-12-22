@@ -189,6 +189,47 @@
   /** the categories he buys from, in display order: [slug, short label] */
   PT.CORE = [["cpu", "CPU"], ["vga", "顯示卡"], ["ram", "記憶體"], ["m-2-ssd", "SSD"], ["2-5-3-5-hdd", "HDD"],
     ["mb", "主機板"], ["cat-2ae6c4", "電源"], ["cat-fe6b47", "螢幕"]];
+  const CORE = new Map(PT.CORE);
+  const CORE_RANK = new Map(PT.CORE.map(([slug], i) => [slug, i]));
+  PT.isCore = (slug) => CORE.has(slug);
+  PT.catLabel = (slug, name) => CORE.get(slug) || name || slug;
+  /** sort key: the parts first, in the order above, then everything else */
+  PT.coreRank = (slug) => (CORE_RANK.has(slug) ? CORE_RANK.get(slug) : PT.CORE.length);
+
+  // ---------------------------------------------------------------- home page
+
+  PT.VIEWS = ["down", "up", "all"];
+  PT.SORTS = ["page", "priceAsc", "priceDesc", "recent"];
+
+  /**
+   * Query string -> {q, cat, view, sort}. cats: [{name, slug}]. Links from before
+   * v0.12.0 (?cat=<category name>, ?sort=recent) still work.
+   */
+  PT.readState = (search, cats) => {
+    const p = new URLSearchParams(search);
+    const q = p.get("q") || "", c = p.get("cat"), hit = c && (cats || []).find((x) => x.slug === c || x.name === c);
+    const sort = PT.SORTS.includes(p.get("sort")) ? p.get("sort") : "page";
+    const view = PT.VIEWS.includes(p.get("view")) ? p.get("view") : sort !== "page" && !q ? "all" : "down";
+    return { q, cat: hit ? hit.slug : "", view, sort };
+  };
+
+  /** the query string of a state ("" for the default one) */
+  PT.writeState = (s) => {
+    const p = new URLSearchParams();
+    if (s.q.trim()) p.set("q", s.q.trim());
+    if (s.cat) p.set("cat", s.cat);
+    if (s.view !== "down") p.set("view", s.view);
+    if (s.sort !== "page" && (s.view === "all" || s.q.trim())) p.set("sort", s.sort);
+    const t = p.toString();
+    return t ? "?" + t : "";
+  };
+
+  /** movers.json items of one tab, biggest change first: [the parts, everything else] */
+  PT.pickMovers = (items, cat, view) => {
+    const hits = items.filter((x) => (!cat || x.category === cat) && (view === "up" ? x.pct > 0 : x.pct < 0))
+      .sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
+    return cat ? [hits, []] : [hits.filter((x) => PT.isCore(x.category)), hits.filter((x) => !PT.isCore(x.category))];
+  };
 
   // ---------------------------------------------------------------- listings
 
@@ -209,6 +250,9 @@
   PT.isSuspect = (item) => (item.flags || []).includes("suspect");
 
   PT.fmtPrice = (n) => (n == null ? "—" : "$" + Number(n).toLocaleString("en-US"));
+
+  /** sentences put together from names: a space where Chinese meets a Latin letter or digit */
+  PT.spaced = (s) => s.replace(/([\u3400-\u9fff])(?=[A-Za-z0-9])/g, "$1 ").replace(/([A-Za-z0-9])(?=[\u3400-\u9fff])/g, "$1 ");
 
   PT.fmtPct = (x) => {
     if (x == null || !isFinite(x)) return "—";
@@ -282,55 +326,71 @@
   PT.seriesFor = (rows, id) =>
     rows.filter((r) => r.id === id).map((r) => ({ t: r.t, price: r.price })).sort((a, b) => a.t - b.t);
 
-  /** price in effect at time t (last point at or before t), or null */
-  PT.priceAt = (series, t) => {
-    let found = null;
-    for (const p of series) {
-      if (p.t <= t) found = p;
-      else break;
-    }
-    return found;
+  // ---------------------------------------------------------------- charts
+
+  /** points [{t, v}] as change against the first value: 0.02 = 2% above it */
+  PT.relative = (points) => {
+    const first = points.find((p) => p.v != null);
+    return first ? points.map((p) => ({ t: p.t, v: p.v == null ? null : p.v / first.v - 1 })) : [];
+  };
+
+  /** points from `since` on, starting with the value that was valid then */
+  PT.clip = (points, since) => {
+    let i = 0;
+    while (i + 1 < points.length && points[i + 1].t <= since) i++;
+    return points.slice(i).map((p) => (p.t < since ? { t: since, v: p.v } : p));
+  };
+
+  /** y-axis range around the values; at least `pad` above and below, so it never starts at zero */
+  PT.yRange = (values, pad) => {
+    const v = values.filter((x) => x != null);
+    if (!v.length) return [0, 1];
+    const lo = Math.min(...v), hi = Math.max(...v), m = Math.max(pad, (hi - lo) * 0.1);
+    return [lo - m, hi + m];
   };
 
   /**
-   * Historical min/max (first time reached) and change over the last `days`.
-   * If the item is younger than `days`, the change is measured from its first
-   * price and `partial` is true.
+   * uPlot data of a stepped line: a value holds until the next point. Extra x positions
+   * in between make a finger on the chart read the value that was valid there, not the
+   * nearest change. The last value is extended to `now`.
    */
-  PT.stats = (series, nowMs, days = 30) => {
-    if (!series.length) return null;
-    let min = series[0], max = series[0];
-    for (const p of series) {
-      if (p.price < min.price) min = p;
-      if (p.price > max.price) max = p;
+  PT.stepData = (points, now, steps = 200) => {
+    if (!points.length) return [[], []];
+    const t0 = points[0].t, end = Math.max(points[points.length - 1].t, now || 0);
+    const ts = new Set(points.map((p) => p.t));
+    for (let i = 1; i <= steps; i++) ts.add(Math.round(t0 + ((end - t0) * i) / steps));
+    const xs = [...ts].sort((a, b) => a - b), ys = [];
+    let i = 0;
+    for (const x of xs) {
+      while (i + 1 < points.length && points[i + 1].t <= x) i++;
+      ys.push(points[i].v);
     }
-    const cur = series[series.length - 1];
-    const since = nowMs - days * DAY;
-    let base = PT.priceAt(series, since);
-    let partial = false;
-    if (!base) {
-      base = series[0];
-      partial = true;
-    }
-    return {
-      current: cur.price,
-      min: min.price, minAt: min.t,
-      max: max.price, maxAt: max.t,
-      change: { from: base.price, to: cur.price, pct: (cur.price - base.price) / base.price,
-                since: partial ? base.t : since, partial },
-    };
+    return [xs.map((x) => x / 1000), ys];
   };
 
-  /** uPlot data for a stepped line, extended to `nowMs` so the last step is visible */
-  PT.stepData = (series, nowMs) => {
-    const xs = series.map((p) => p.t / 1000);
-    const ys = series.map((p) => p.price);
-    if (series.length && nowMs / 1000 > xs[xs.length - 1]) {
-      xs.push(nowMs / 1000);
-      ys.push(ys[ys.length - 1]);
+  /**
+   * SVG path of a small stepped line in a w x h box. points: PT.relative(...). All rows of
+   * a list share `span` (the change at the top edge), so their heights can be compared.
+   */
+  PT.sparkPath = (points, o) => {
+    const x = (t) => (((Math.min(Math.max(t, o.from), o.to) - o.from) / (o.to - o.from)) * o.w).toFixed(1);
+    const y = (v) => (o.h / 2 - (Math.max(-1, Math.min(1, v / o.span)) * (o.h - 4)) / 2).toFixed(1);
+    let d = "", pen = false;
+    for (const p of points) {
+      if (p.v == null) {
+        if (pen) d += "H" + x(p.t);
+        pen = false;
+      } else {
+        d += pen ? `H${x(p.t)}V${y(p.v)}` : `M${x(p.t)} ${y(p.v)}`;
+        pen = true;
+      }
     }
-    return [xs, ys];
+    return pen ? d + "H" + o.w.toFixed(1) : d;
   };
+
+  /** the largest change in any of the lists of points, for `span` */
+  PT.spanOf = (lists, least) =>
+    Math.max(least, ...lists.flatMap((pts) => pts.map((p) => Math.abs(p.v || 0))));
 
   /** builds_history.csv row complete? (rows from before the `complete` column: all parts found) */
   PT.rowComplete = (r) => {
@@ -342,7 +402,7 @@
   /** uPlot data for a build's daily totals: [xs, complete totals, incomplete totals] (null = gap) */
   PT.buildChartData = (rows) => {
     const sorted = rows.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
-    const xs = sorted.map((r) => Date.parse(r.date + "T12:00:00+08:00") / 1000);
+    const xs = sorted.map((r) => Date.parse(r.date + "T00:00:00+08:00") / 1000);
     const full = sorted.map((r) => (PT.rowComplete(r) ? r.total : null));
     const part = sorted.map((r) => (PT.rowComplete(r) ? null : r.total));
     return [xs, full, part];
@@ -394,14 +454,17 @@
     return { from: base.v, to: cur.v, pct: (cur.v - base.v) / base.v, since: partial ? base.t : since, partial };
   };
 
-  /** "▼ 1.8%" / "▲ 0.4%" / "持平": symbol and text, the colour is only an extra */
-  PT.fmtMove = (pct) => {
+  /**
+   * "▼ 1.8%" / "▲ 0.4%" / "持平": symbol and text, the colour is only an extra.
+   * exact: a change that rounds to 0 is still a change ("▼ 0.0%"), for single listings.
+   */
+  PT.fmtMove = (pct, exact) => {
     if (pct == null || !isFinite(pct)) return "—";
     const p = Math.round(pct * 1000) / 10;
-    return p === 0 ? "持平" : (p > 0 ? "▲ " : "▼ ") + Math.abs(p).toFixed(1) + "%";
+    return p === 0 && !(exact && pct) ? "持平" : (pct > 0 ? "▲ " : "▼ ") + Math.abs(p).toFixed(1) + "%";
   };
-  PT.moveClass = (pct) => {
-    const p = Math.round((pct || 0) * 1000);
+  PT.moveClass = (pct, exact) => {
+    const p = exact ? pct : Math.round((pct || 0) * 1000);
     return p > 0 ? "up" : p < 0 ? "down" : "flat";
   };
 
@@ -484,7 +547,7 @@
       if (!p.bad && end > from) spans.push({ v: p.v, t: Math.max(p.t, from), ms: Math.max(0, Math.min(end, now) - Math.max(p.t, from)) });
     }
     const total = spans.reduce((a, x) => a + x.ms, 0);
-    const out = { status: null, rank: null, min: null, minAt: null, max: null, maxAt: null,
+    const out = { status: null, rank: null, current: null, min: null, minAt: null, max: null, maxAt: null,
       since: spans.length ? spans[0].t : null, spanDays: total / DAY };
     for (const x of spans) {
       if (out.min == null || x.v <= out.min) { out.min = x.v; out.minAt = x.t; }
@@ -492,6 +555,7 @@
     }
     const cur = current == null || current === "" ? NaN : Number(current);
     if (!isFinite(cur) || cur <= 0) return out;
+    out.current = cur;
     const S = PT.STANDING;
     if (total <= 0 || out.spanDays < S.MIN_DAYS) {
       out.status = "learning";
@@ -513,38 +577,50 @@
   PT.standingLabel = (st, unit, now) => {
     if (!st || !st.status) return null;
     const d = Math.floor(st.spanDays || 0);
+    const same = `記錄 ${Math.max(1, d)} 天，價格沒變過`;
     const range = st.min == null || st.min === st.max ? ""
       : `記錄以來最低 ${PT.fmtUnit(st.min, unit || "NT$")}（${PT.fmtDay(st.minAt, now)}）、` +
         `最高 ${PT.fmtUnit(st.max, unit || "NT$")}（${PT.fmtDay(st.maxAt, now)}）`;
-    const same = `記錄 ${Math.max(1, d)} 天，價格沒變過`;
     if (st.status === "learning") {
-      return { cls: "learning", icon: "⏳", text: d >= 1 ? `才記錄 ${d} 天` : "剛開始記錄",
+      return { cls: "learning", icon: "", text: d >= 1 ? `才記錄 ${d} 天` : "剛開始記錄",
         facts: (range || same) + `；滿 ${PT.STANDING.MIN_DAYS} 天才判斷高低` };
     }
     const k = { flat: ["＝", "持平"], low: ["▼", "接近最低"], mid: ["◆", "平常價"], high: ["▲", "偏貴"] }[st.status];
     return { cls: st.status, icon: k[0], text: k[1], facts: range || same };
   };
 
+  /** the day the first verdict is possible */
+  PT.learnedAt = (since) => since + PT.STANDING.MIN_DAYS * DAY;
+
   // ---------------------------------------------------------------- market page
 
   /**
-   * 型號行情的漲跌。取中位數的序列用 idx（同一批品項的漲跌），因為多上架一張貴的卡中位數
-   * 也會動；取最低價的（CPU）直接比最低價，那就是買得到的價格。
-   * rows 是該序列在 unit.csv 的列；v0.10.0 以前的列沒有 idx。
+   * 一個型號的價格走勢 [{t, v}]，單位跟 series.json 一樣。取最低價的（CPU）就是最低價；
+   * 取中位數的用 idx（同一批商品的漲跌）換算成現在的中位數，因為多上架一張貴的卡，中位數
+   * 也會變高，但沒有任何一張漲價。v0.10.0 以前的列沒有 idx，直接用中位數。
    */
-  PT.unitChange = (rows, id, meta, now, days) => {
-    const useIdx = meta.stat === "median" && rows.some((r) => r.series === id && typeof r.idx === "number");
-    const last = PT.pointsOf(rows, "series", id, "value").pop();
-    if (!last || last.v == null) return null;
-    return PT.changeOver(PT.pointsOf(rows, "series", id, useIdx ? "idx" : "value").filter((p) => p.v != null), now, days);
+  PT.unitTrend = (rows, id, meta) => {
+    const values = PT.pointsOf(rows, "series", id, "value");
+    if (meta.stat !== "median") return values;
+    const idx = PT.pointsOf(rows, "series", id, "idx");
+    const v = PT.lastValue(values), i = PT.lastValue(idx);
+    return v && i ? idx.map((p) => ({ t: p.t, v: p.v == null ? null : (p.v * v.v) / i.v })) : values;
   };
 
-  /** 取中位數的序列，樣本少於這個值時標「樣本少」（取最低價的本來就常常只有一款） */
-  PT.MIN_SAMPLES = 3;
+  /**
+   * "限搭機 $47,990"：一般價以外，要搭購才有而且比較便宜的價格，沒有時是空字串。
+   * 搭購的可能是另一款更貴的（1TB 中位數 $6,666，限整機 $10,499），那種寫出來沒有意義。
+   */
+  PT.bundleOffer = (row) =>
+    (typeof row.bundle_min === "number" && row.bundle_min < row.value ? `${row.bundle_kind || "搭購"} ${PT.fmtPrice(row.bundle_min)}` : "");
 
-  /** "⚠ 樣本少（n=1）" 或 null；n = 0 是已無在架，另外處理 */
-  PT.sampleWarning = (n, stat) =>
-    (stat === "median" && typeof n === "number" && n > 0 && n < PT.MIN_SAMPLES ? `⚠ 樣本少（n=${n}）` : null);
+  /** series.json 的 label 變成首頁的搜尋字："DDR5 16G×2 套條" -> "DDR5 16G*2" */
+  PT.unitQuery = (label) =>
+    label.replace(/套條|桌上型|SSD|每 .*|傳統硬碟/g, "").replace("×", "*").replace(/\s+/g, " ").trim();
+
+  /** "9 款" / "只有 1 款"：取中位數的序列才需要說明有幾款；取最低價的本來就常常只有一款 */
+  PT.sampleText = (n, stat) =>
+    (stat === "median" && typeof n === "number" && n > 0 ? (n < 3 ? "只有 " : "") + n + " 款" : "");
 
   /**
    * chain.csv 一列的調價計數 {up, down, added, removed}；
@@ -559,10 +635,17 @@
     return o;
   };
 
-  /** "↑3 ↓5"（只算同款漲跌）；舊資料 "—" */
-  PT.fmtMoves = (row) => {
-    const m = PT.movesOf(row);
-    return m ? `↑${m.up} ↓${m.down}` : "—";
+  /** 某分類從 `since` 起的調價次數 {up, down}；都是舊格式時 null */
+  PT.movesSince = (rows, slug, since) => {
+    let out = null;
+    for (const r of rows) {
+      const m = r.category === slug && Date.parse(r.ts) > since ? PT.movesOf(r) : null;
+      if (!m) continue;
+      out = out || { up: 0, down: 0 };
+      out.up += m.up;
+      out.down += m.down;
+    }
+    return out;
   };
 
   /**
@@ -587,13 +670,11 @@
     return out;
   };
 
-  /** 表格上方的總覽句 */
+  /** 最近一次檢查的一句話；那次沒有調價統計時是空字串 */
   PT.fmtChainSummary = (sum) => {
-    if (!sum) return "還沒有抓取資料。";
-    const when = PT.fmtDate(sum.t, true);
-    if (sum.changed == null) return `最近一次抓取（${when}）：—（調價統計從 v0.9.0 之後的抓取開始記錄）`;
-    return `最近一次抓取（${when}）：全站 ${sum.changed} 件調價、${sum.up} 件漲、${sum.down} 件跌、` +
-      `${sum.added} 件新增、${sum.removed} 件下架`;
+    if (!sum || sum.changed == null) return "";
+    if (!sum.changed) return "最近一次檢查全站沒有調價。";
+    return `最近一次檢查全站有 ${sum.changed} 件調價：漲 ${sum.up}、跌 ${sum.down}。`;
   };
 
   /** sort helpers for the list; "recent" only makes sense on listings with a lastMove */

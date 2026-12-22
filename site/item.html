@@ -2,12 +2,13 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>價格走勢｜零件價格追蹤</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.min.css">
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0a66c2">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,41 +18,42 @@
 </head>
 <body>
 <header>
-  <h1>原價屋零件價格追蹤</h1>
-  <nav>
-    <a href="index.html">價格</a>
-    <a href="builds.html">配單</a>
-    <a href="market.html">行情</a>
+  <h1>零件價格追蹤</h1>
+  <p id="updated" class="checked"></p>
+  <nav aria-label="頁面">
+    <a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>找零件</a>
+    <a href="market.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9"/></svg>行情</a>
+    <a href="builds.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9.5 7h5M9.5 10.5h5M12 17h.01"/></svg>我的主機</a>
   </nav>
 </header>
 <main>
   <p id="status" class="status" hidden></p>
-  <section id="detail" hidden>
-    <p class="title" id="name"></p>
-    <p class="sub" id="cat"></p>
-    <div class="stats">
-      <div class="stat"><div class="k">現價</div><div class="v" id="now"></div><div id="standing"></div><div class="s" id="nowSub"></div></div>
-      <div class="stat"><div class="k">歷史最低</div><div class="v down" id="min"></div><div class="s" id="minAt"></div></div>
-      <div class="stat"><div class="k">歷史最高</div><div class="v up" id="max"></div><div class="s" id="maxAt"></div></div>
-      <div class="stat"><div class="k" id="chgLabel">30 日漲跌</div><div class="v" id="chg"></div><div class="s" id="chgSub"></div></div>
-    </div>
-    <p id="standingDetail" class="standing-detail" hidden></p>
+  <p class="backrow"><a id="back" class="back" href="index.html">‹ 返回</a></p>
+  <article id="detail" hidden>
+    <h2 id="name" class="name"></h2>
+    <p id="spec" class="spec"></p>
+    <p class="now"><b id="now"></b> <span id="badge"></span></p>
+    <p id="change" class="change"></p>
+    <div id="range" class="range" hidden></div>
+    <ul id="notes" class="notes"></ul>
+    <h3>價格走勢</h3>
     <div id="chart"></div>
-    <p class="note"><span id="since"></span>只列出有變動的時間點。</p>
-    <h2 class="sub">價格變動紀錄</h2>
+    <h3>調價紀錄</h3>
     <table>
       <thead><tr><th>時間</th><th class="num">價格</th><th class="num">變動</th></tr></thead>
       <tbody id="history"></tbody>
     </table>
-  </section>
+    <p class="hint" id="full"></p>
+  </article>
 </main>
 <footer>
-  <span id="updated"></span> · 資料來源：原價屋 coolpc.com.tw
+  <p>資料來源：<a href="https://www.coolpc.com.tw/evaluate.php" rel="noopener">原價屋線上估價</a>，每天檢查兩次</p>
   <p class="install">加到主畫面：Android Chrome 選單 →「安裝應用程式」；iPhone Safari 分享 →「加入主畫面」</p>
 </footer>
 <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js"></script>
 <script src="lib.js"></script>
 <script src="common.js"></script>
+<script src="chart.js"></script>
 <script src="item.js"></script>
 </body>
 </html>

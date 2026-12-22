@@ -1,14 +1,15 @@
-/* Shared page helpers (browser only). */
+/* Shared page helpers and the pieces every page is made of (browser only). */
 (function () {
   "use strict";
   const DATA = "data/";
+  const $ = (id) => document.getElementById(id);
 
   // -- offline cache notice (headers set by sw.js) -------------------------
   const stale = { reason: null, cachedAt: null, dataAt: null };
 
   function renderStale() {
     if (!stale.reason) return;
-    let box = document.getElementById("offline");
+    let box = $("offline");
     if (!box) {
       box = document.createElement("p");
       box.id = "offline";
@@ -59,12 +60,13 @@
     return e;
   }
 
+  /** an error above the page's content; no text = clear it */
   function showError(msg) {
-    const box = document.getElementById("status");
+    const box = $("status");
     if (!box) return;
-    box.hidden = false;
+    box.hidden = !msg;
     box.className = "status error";
-    box.textContent = msg;
+    box.textContent = msg || "";
   }
 
   /**
@@ -77,11 +79,90 @@
     let checked = NaN;
     try { checked = Date.parse((await getJSON("checked.json")).checked_at); } catch (e) { /* older deploy, offline */ }
     const best = Math.max(isFinite(checked) ? checked : 0, isFinite(t) ? t : 0);
-    const f = document.getElementById("updated"), info = PT.freshness(best || null, Date.now());
+    const f = $("updated"), info = PT.freshness(best || null, Date.now());
     if (f && info) {
       f.textContent = (info.stale ? "⚠ " : "") + info.text;
       f.classList.toggle("late", info.stale);
     }
+  }
+
+  // -- pieces ------------------------------------------------------------------
+
+  /** ▲ 1.2% in the direction's colour; screen readers get a word instead of the triangle */
+  function move(pct, exact) {
+    const text = PT.fmtMove(pct, exact), cls = PT.moveClass(pct, exact);
+    if (!/^[▲▼] /.test(text)) return el("span", { class: cls }, text);
+    return el("span", { class: cls }, el("span", { "aria-hidden": "true" }, text.slice(0, 2)),
+      el("span", { class: "sr" }, text[0] === "▲" ? "漲 " : "跌 "), text.slice(2));
+  }
+
+  function tag(text, grey) {
+    return text ? el("span", { class: grey ? "tag grey" : "tag" }, text) : null;
+  }
+
+  function badge(lab) {
+    return lab && el("span", { class: "badge " + lab.cls },
+      lab.icon ? el("span", { class: "ic", "aria-hidden": "true" }, lab.icon) : null, lab.text);
+  }
+
+  /** "12/16 ▼ 11.0%" and the price before it */
+  function moveLines(m) {
+    return m ? [el("small", null, el("span", { class: "muted" }, PT.fmtDay(m.at, Date.now()) + " "), move(m.pct, true)),
+      el("small", { class: "muted" }, "原 " + PT.fmtPrice(m.from))] : [];
+  }
+
+  /** spec lists are one long word to a browser: let them wrap after a slash */
+  const breakable = (spec) => spec.replace(/\//g, "/\u200b");
+
+  /**
+   * One listing as a link. x: {id, name, price, move: {from, pct, at} | null, lead, shopPrev, flags, over}
+   * lead goes in front of the grey spec line, over is a small line above the title.
+   */
+  function itemRow(x) {
+    const n = PT.splitName(x.name);
+    return el("li", null, el("a", { class: "item", href: "item.html?id=" + encodeURIComponent(x.id) },
+      x.over ? el("span", { class: "k" }, x.over) : null,
+      el("span", { class: "m" }, el("span", { class: "t" }, n.title),
+        el("span", { class: "r" }, [x.lead, breakable(n.spec)].filter(Boolean).join("｜"))),
+      // the words that qualify the price stand next to it
+      el("span", { class: "p" }, el("b", null, tag(n.bundle), PT.isSale(x) ? tag("下殺") : null,
+        PT.isSuspect(x) ? tag("待確認", true) : null, PT.fmtPrice(x.price)), moveLines(x.move),
+        x.shopPrev != null ? el("small", { class: "muted" }, "標示前價 " + PT.fmtPrice(x.shopPrev)) : null)));
+  }
+
+  /** a row of buttons where one is pressed: {buttons, sync(value): press it, reveal(value): scroll the row to it} */
+  function choices(box, list, cls, onPick) {
+    const buttons = list.map(([value, text]) => {
+      const b = el("button", { type: "button", class: cls }, text);
+      b.addEventListener("click", () => onPick(value));
+      return [value, b];
+    });
+    box.replaceChildren(...buttons.map((x) => x[1]));
+    return {
+      buttons: Object.fromEntries(buttons),
+      sync: (value) => { for (const [v, b] of buttons) b.setAttribute("aria-pressed", String(v === value)); },
+      reveal: (value) => {
+        const b = (buttons.find((x) => x[0] === value) || [])[1] || box.lastElementChild;
+        const r = b.getBoundingClientRect(), row = box.getBoundingClientRect();
+        if (r.left < row.left || r.right > row.right) box.scrollLeft += r.left - row.left - (row.width - r.width) / 2;
+      },
+    };
+  }
+
+  /** small trend line; the numbers next to it say the same, so it is hidden from screen readers */
+  function spark(points, o) {
+    const NS = "http://www.w3.org/2000/svg", W = 100, H = 28;
+    const svg = document.createElementNS(NS, "svg");
+    for (const [k, v] of [["class", "spark"], ["viewBox", `0 0 ${W} ${H}`], ["preserveAspectRatio", "none"], ["aria-hidden", "true"]]) {
+      svg.setAttribute(k, v);
+    }
+    for (const [cls, d] of [["base", `M0 ${H / 2}H${W}`], ["line", PT.sparkPath(points, Object.assign({ w: W, h: H }, o))]]) {
+      const path = document.createElementNS(NS, "path");
+      path.setAttribute("class", cls);
+      path.setAttribute("d", d);
+      svg.append(path);
+    }
+    return svg;
   }
 
   // -- PWA: install the service worker (relative path: works under a sub-path)
@@ -93,5 +174,5 @@
     });
   }
 
-  window.App = { getJSON, getText, el, showError, setUpdated };
+  window.App = { $, getJSON, getText, el, showError, setUpdated, move, tag, badge, itemRow, breakable, choices, spark };
 })();

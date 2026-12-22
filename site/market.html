@@ -2,12 +2,13 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>行情指數｜零件價格追蹤</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>行情｜零件價格追蹤</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.min.css">
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0a66c2">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,63 +18,50 @@
 </head>
 <body>
 <header>
-  <h1>原價屋零件價格追蹤</h1>
-  <nav>
-    <a href="index.html">價格</a>
-    <a href="builds.html">配單</a>
-    <a href="market.html" aria-current="page">行情</a>
+  <h1>零件價格追蹤</h1>
+  <p id="updated" class="checked"></p>
+  <nav aria-label="頁面">
+    <a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>找零件</a>
+    <a href="market.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9"/></svg>行情</a>
+    <a href="builds.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9.5 7h5M9.5 10.5h5M12 17h.01"/></svg>我的主機</a>
   </nav>
 </header>
 <main>
   <p id="status" class="status" hidden></p>
-
   <section>
-    <h2 class="title">同款連鎖指數</h2>
-    <p class="note">只比較「上次和這次都在架」的同一品項，取漲跌比的幾何平均連乘；各分類第一次出現時記為 100。點表格的分類看走勢。</p>
-    <p id="chain-summary" class="summary" aria-live="polite"></p>
-    <h3 id="chain-title" class="sub"></h3>
-    <div id="chain-chart" class="chart"></div>
-    <table>
-      <thead><tr><th>分類</th><th class="num">指數</th><th class="num">30 日</th><th class="num">最近一次調價</th><th class="num">同款數</th></tr></thead>
-      <tbody id="chain-table"></tbody>
-    </table>
+    <h2>各分類走勢</h2>
+    <p id="cats-hint" class="hint"></p>
+    <ul id="cats" class="rows trends"></ul>
+    <button id="cats-more" class="more" type="button" hidden></button>
   </section>
 
   <section>
-    <h2 class="title">單位化行情</h2>
-    <div id="unit-tabs" class="tabs" role="tablist"></div>
-    <p id="unit-hint" class="note"></p>
-    <h3 id="unit-title" class="sub"></h3>
-    <p id="unit-standing" class="standing-detail" hidden></p>
-    <div id="unit-chart" class="chart"></div>
-    <table>
-      <thead><tr><th>項目</th><th class="num">現值</th><th class="num">30 日</th><th class="num">樣本</th></tr></thead>
-      <tbody id="unit-table"></tbody>
-    </table>
+    <h2>型號行情</h2>
+    <div id="groups" class="chips" role="group" aria-label="種類"></div>
+    <p id="models-hint" class="hint"></p>
+    <ul id="models" class="rows"></ul>
   </section>
 
-  <section class="limits">
-    <h2 class="title">限制說明</h2>
+  <details class="how">
+    <summary>怎麼算的</summary>
     <ul>
-      <li>同款指數只看「同一品項」的價格變化，<strong>看不到新世代換代</strong>帶來的隱含漲跌：新品用更高（或更低）的價格上架、舊品下架，都不會反映在指數裡。</li>
-      <li>DRAM／SSD 是原價屋的<strong>零售行情，不是 DRAMeXchange 等的合約價</strong>，通常會落後合約價、波動也比較鈍。</li>
-      <li>同款指數是漲跌比的<strong>幾何平均</strong>：每一款調價都會反映，漲一倍和跌一半剛好抵銷。「最近一次調價」的 <strong>↑</strong> 是同款變貴的件數、<strong>↓</strong> 是變便宜的件數（持平不計、異常價格不計），總覽另列新上架與下架件數。</li>
-      <li>某次抓取同款少於 5 個時，該分類那一期記為無資料（圖上斷開），下一期從前一個值接著算。</li>
-      <li>單位化行情的規格是從品名解析的；被標成異常（suspect）的價格不計入；任搭價、限搭機這類要搭購的價格，只有在沒有一般價時才用。記憶體只算桌上型，SSD 只算標準 M.2 PCIe 與 2.5 吋 SATA。</li>
-      <li>單位化行情的漲跌只比<strong>同一批品項</strong>的調價：多上架一張貴的卡，中位數會變高，但漲跌不會動。CPU 直接比各型號的最低價。樣本少於 3 個的中位數會標「⚠ 樣本少」。</li>
-      <li>「接近最低／平常價／偏貴／持平」是拿現值跟<strong>自己的歷史</strong>比：最高與最低差不到 2% 算持平；在最低價 1% 以內算接近最低；幾乎沒有更貴過、而且剛到這個價位不久算偏貴；其他是平常價。記錄未滿 14 天不判斷。</li>
-      <li>漲跌後面的 * 表示記錄還不到 30 天，從第一筆開始算。</li>
-      <li>資料從上線那天開始累積，沒有回補；只有原價屋一個通路。</li>
+      <li><strong>分類走勢</strong>只比較同一件商品前後兩次的價格，再取平均（幾何平均）。新上架和下架不算漲跌，所以看不到「新一代比較貴」這種變化。</li>
+      <li><strong>型號行情</strong>的 CPU 是同型號最便宜的一款，其他是同規格的中位數。漲跌只比同一批商品，多上架一張貴的卡不算漲價。</li>
+      <li>「任搭價」「限搭機」要跟別的東西一起買才有。同型號有一般價就用一般價，比較便宜的搭購價另外寫在下面。</li>
+      <li>「接近最低／平常價／偏貴」是跟自己的歷史比：在最低價 1% 以內是接近最低，幾乎沒有更貴過是偏貴，最高和最低差不到 2% 是持平。記錄滿 14 天才判斷。</li>
+      <li>單次變動超過 60% 的價格可能是標錯，先不算。記憶體只算桌上型，SSD 只算 M.2 PCIe 和 2.5 吋 SATA，HDD 只算傳統內接硬碟。</li>
+      <li>這是原價屋一家的零售價，通常比 DRAM 合約價慢反應。資料從 2026/12/12 開始，之前的沒有。</li>
     </ul>
-  </section>
+  </details>
 </main>
 <footer>
-  <span id="updated"></span> · 資料來源：原價屋 coolpc.com.tw
+  <p>資料來源：<a href="https://www.coolpc.com.tw/evaluate.php" rel="noopener">原價屋線上估價</a>，每天檢查兩次</p>
   <p class="install">加到主畫面：Android Chrome 選單 →「安裝應用程式」；iPhone Safari 分享 →「加入主畫面」</p>
 </footer>
 <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js"></script>
 <script src="lib.js"></script>
 <script src="common.js"></script>
+<script src="chart.js"></script>
 <script src="market.js"></script>
 </body>
 </html>
