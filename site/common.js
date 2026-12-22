@@ -67,11 +67,21 @@
     box.textContent = msg;
   }
 
-  function setUpdated(fetchedAt) {
-    const f = document.getElementById("updated");
-    if (f && fetchedAt) f.textContent = "資料更新：" + PT.fmtDate(Date.parse(fetchedAt), true);
+  /**
+   * "12/22 03:50 檢查過". The data time only moves when a price changed, so the time of the
+   * last successful check comes from checked.json (written at deploy, see pages.yml).
+   */
+  async function setUpdated(fetchedAt) {
     const t = Date.parse(fetchedAt || "");
     if (isFinite(t)) { stale.dataAt = t; renderStale(); }
+    let checked = NaN;
+    try { checked = Date.parse((await getJSON("checked.json")).checked_at); } catch (e) { /* older deploy, offline */ }
+    const best = Math.max(isFinite(checked) ? checked : 0, isFinite(t) ? t : 0);
+    const f = document.getElementById("updated"), info = PT.freshness(best || null, Date.now());
+    if (f && info) {
+      f.textContent = (info.stale ? "⚠ " : "") + info.text;
+      f.classList.toggle("late", info.stale);
+    }
   }
 
   // -- PWA: install the service worker (relative path: works under a sub-path)

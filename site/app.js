@@ -8,25 +8,33 @@
   let shown = PAGE;
 
   function row(it) {
-    const trend = PT.trend(it);
-    const arrow = trend === "up" ? "▲" : trend === "down" ? "▼" : "";
+    // ▲▼ only for a change we saw ourselves; the shop's own old price has no date
+    const mv = PT.lastMove(it), shop = mv ? null : PT.shopPrev(it), bundle = PT.bundleLabel(it.name);
     return el("li", null,
       el("a", { href: "item.html?id=" + encodeURIComponent(it.id) },
         el("span", { class: "name" }, it.name,
+          bundle ? el("span", { class: "badge sale", text: bundle }) : null,
           PT.isSale(it) ? el("span", { class: "badge sale", text: "下殺" }) : null,
           PT.isSuspect(it) ? el("span", { class: "badge suspect", title: "單次變動超過 60%，可能是誤植", text: "待確認" }) : null),
         el("span", { class: "meta" }, it.category + (it.group ? " · " + it.group : "")),
         el("span", { class: "price" },
-          el("span", { class: "now " + (trend || "") }, arrow ? arrow + " " : "", PT.fmtPrice(it.price)),
-          trend ? el("span", { class: "prev" }, PT.fmtPrice(it.prev_price)) : null)));
+          el("span", { class: "now " + (mv ? mv.dir : "") }, PT.fmtPrice(it.price)),
+          mv ? el("span", { class: "prev " + mv.dir }, `${PT.fmtMove(mv.pct)}（${PT.fmtDay(mv.at, Date.now())}）`) : null,
+          shop != null ? el("span", { class: "prev" }, "原標 " + PT.fmtPrice(shop)) : null)));
   }
 
+  const CORE_RANK = new Map(PT.CORE.map(([slug], i) => [slug, i]));
+  const slugOf = {};
+  const rank = (it) => (CORE_RANK.has(slugOf[it.category]) ? CORE_RANK.get(slugOf[it.category]) : 99);
+
   function filtered() {
-    const q = $("q").value;
-    const cat = $("cat").value;
-    let items = all.filter((it) => (!cat || it.category === cat) && PT.matchQuery(it, q));
-    const sorter = PT.sorters[$("sort").value];
+    const q = $("q").value, cat = $("cat").value, sort = $("sort").value;
+    let items = PT.search(cat ? all.filter((it) => it.category === cat) : all, q);
+    if (sort === "recent") items = items.filter(PT.lastMove);  // new listings are not price changes
+    const sorter = PT.sorters[sort];
     if (sorter) items = items.slice().sort(sorter);
+    // a search shows the parts first, then prebuilt PCs and laptops that contain them
+    else if (q.trim() && !cat) items = items.slice().sort((a, b) => rank(a) - rank(b));
     return items;
   }
 
@@ -54,6 +62,7 @@
     all = latest.items || [];
     App.setUpdated(latest.fetched_at);
     for (const c of latest.categories || []) {
+      slugOf[c.name] = c.slug;
       $("cat").append(el("option", { value: c.name }, c.name));
     }
     const p = new URLSearchParams(location.search);

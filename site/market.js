@@ -53,9 +53,9 @@
   }
 
   /** "⚠ 樣本少（n=N）" 小標 */
-  function fewBadge(n) {
-    const w = PT.sampleWarning(n);
-    return w ? el("span", { class: "few", title: `樣本少於 ${PT.MIN_SAMPLES} 個，中位數／最低價容易因單一品項上下架而跳動，不顯示 30 日漲跌` }, w) : null;
+  function fewBadge(n, stat) {
+    const w = PT.sampleWarning(n, stat);
+    return w ? el("span", { class: "few" }, w) : null;
   }
 
   function pctCell(ch) {
@@ -68,7 +68,7 @@
   /** 小標籤：圖示＋文字（色盲友善，不只靠顏色） */
   function standingBadge(lab) {
     if (!lab) return null;
-    return el("span", { class: "standing " + lab.cls, title: lab.detail },
+    return el("span", { class: "standing " + lab.cls },
       el("span", { class: "ic", "aria-hidden": "true" }, lab.icon), lab.text);
   }
 
@@ -115,20 +115,17 @@
 
   function unitSection(rows, meta, now) {
     const tabs = $("unit-tabs"), tbody = $("unit-table");
-    const byGroup = {}, standings = {};
+    const byGroup = {};
     for (const [id, m] of Object.entries(meta)) (byGroup[m.group] = byGroup[m.group] || []).push(id);
     const available = GROUPS.filter(([g]) => (byGroup[g] || []).length);
     const nOf = {};
     const showSeries = (id, tr, lab) => {
       const m = meta[id];
       $("unit-title").replaceChildren(`${m.label}（${m.stat === "min" ? "最低價" : "中位數"}，${m.unit}）`,
-        ...(PT.fewSamples(nOf[id]) ? [" ", fewBadge(nOf[id])] : []));
+        " ", fewBadge(nOf[id], m.stat) || "");
       const box = $("unit-standing");
       if (lab) {
-        const since = standings[id] && standings[id].since;
-        box.replaceChildren(standingBadge(lab), " ",
-          lab.detail,
-          since != null ? `。歷史從 ${PT.fmtYMD(since)} 開始記錄` : "");
+        box.replaceChildren(standingBadge(lab), " ", lab.facts);
         box.hidden = false;
       } else {
         box.replaceChildren();
@@ -148,23 +145,18 @@
         const live = !!(last && last.v != null);
         // 現值在自己歷史中的位置（時間加權）；已無在架的序列不判斷
         const st = live ? PT.priceStanding(pts, last.v, { now }) : null;
-        standings[id] = st;
         nOf[id] = lastRow ? lastRow.n : 0;
-        return { id, pts, live, n: nOf[id], lab: PT.standingLabel(st, meta[id].unit) };
-      })
-        // 已併入其他序列（retired，例如沒寫顯存的顯卡）且沒資料的不列出；歷史仍在 unit.csv
-        .filter((s) => s.live || !meta[s.id].retired)
-        .sort((a, b) => (b.live - a.live) || meta[a.id].label.localeCompare(meta[b.id].label, "zh-Hant", { numeric: true }));
+        return { id, pts, live, n: nOf[id], kind: live ? lastRow.kind : "", lab: PT.standingLabel(st, meta[id].unit, now) };
+      }).sort((a, b) => (b.live - a.live) || meta[a.id].label.localeCompare(meta[b.id].label, "zh-Hant", { numeric: true }));
       const trs = list.map((s) => {
         const tr = el("tr", s.live ? null : { class: "gone" },
           el("td", null, rowButton(meta[s.id].label, () => showSeries(s.id, tr, s.lab)),
-            PT.fewSamples(s.n) ? el("br") : null, fewBadge(s.n)),
+            s.kind ? el("span", { class: "badge sale", text: s.kind }) : null,
+            fewBadge(s.n, meta[s.id].stat)),
           el("td", { class: "num" },
             s.live ? PT.fmtUnit(s.pts[s.pts.length - 1].v, meta[s.id].unit) : "已無在架",
-            s.lab ? el("br") : null, standingBadge(s.lab),
-            s.lab && s.lab.pct ? el("span", { class: "standing-pct" }, s.lab.pct) : null),
-          // 樣本少時中位數／最低價會因單一品項上下架跳動，30 日漲跌不顯示
-          pctCell(PT.fewSamples(s.n) ? null : PT.changeOver(s.pts, now, 30)),
+            s.lab ? el("br") : null, standingBadge(s.lab)),
+          pctCell(PT.unitChange(rows, s.id, meta[s.id], now, 30)),
           el("td", { class: "num" }, s.n ? String(s.n) : "—"));
         return { id: s.id, tr, lab: s.lab };
       });

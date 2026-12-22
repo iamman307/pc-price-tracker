@@ -10,7 +10,7 @@
 
   /** 小標籤：圖示＋文字（色盲友善，不只靠顏色） */
   function standingBadge(lab) {
-    return el("span", { class: "standing " + lab.cls, title: lab.detail },
+    return el("span", { class: "standing " + lab.cls },
       el("span", { class: "ic", "aria-hidden": "true" }, lab.icon), lab.text);
   }
 
@@ -24,9 +24,9 @@
     // markers: first time the historical min / max was reached
     const minMark = xs.map((x) => (x * 1000 === st.minAt ? st.min : null));
     const maxMark = xs.map((x) => (x * 1000 === st.maxAt ? st.max : null));
-    // 淡色水平參考線：歷史最低、歷史中位（時間加權）；資料累積中不畫
-    const refs = standing && standing.status && standing.status !== "learning";
-    const extra = refs ? [xs.map(() => standing.min), xs.map(() => standing.median)] : [];
+    // 淡色水平參考線：歷史最低；資料累積中或沒有變過就不畫
+    const refs = standing && standing.min !== standing.max && standing.status !== "learning";
+    const extra = refs ? [xs.map(() => standing.min)] : [];
     const muted = cssVar("--muted"), line = cssVar("--line");
     const axis = { stroke: muted, grid: { stroke: line }, ticks: { stroke: line } };
     const opts = {
@@ -46,8 +46,6 @@
           points: { show: true, size: 9 }, value: (u, v) => (v == null ? "" : PT.fmtPrice(v)) },
       ].concat(refs ? [
         { label: "歷史最低線", stroke: cssVar("--ref-low"), width: 1, dash: [6, 4],
-          points: { show: false }, value: (u, v) => (v == null ? "" : PT.fmtPrice(v)) },
-        { label: "歷史中位線", stroke: cssVar("--ref-mid"), width: 1, dash: [6, 4],
           points: { show: false }, value: (u, v) => (v == null ? "" : PT.fmtPrice(v)) },
       ] : []),
       legend: { live: true },
@@ -80,7 +78,7 @@
     const id = new URLSearchParams(location.search).get("id");
     if (!id) return App.showError("網址缺少品項 id。");
 
-    let latest, item, slug, active = true;
+    let latest, item, slug, active = true, key = id;
     try {
       latest = await App.getJSON("latest.json");
     } catch (e) {
@@ -89,15 +87,20 @@
     App.setUpdated(latest.fetched_at);
     const slugOf = Object.fromEntries((latest.categories || []).map((c) => [c.name, c.slug]));
     item = (latest.items || []).find((i) => i.id === id);
+    if (!item) {
+      // the name was edited since this link was made: the product kept its older id
+      try { key = (await App.getJSON("aliases.json"))[id] || id; } catch (e) { /* no aliases yet */ }
+      item = (latest.items || []).find((i) => i.id === key);
+    }
     if (item) {
       slug = slugOf[item.category];
     } else {
       // delisted: look it up in the catalogue
       try {
         const [items, cats] = await Promise.all([App.getJSON("items.json"), App.getJSON("categories.json")]);
-        const rec = items[id];
+        const rec = items[key];
         if (!rec) return App.showError("找不到這個品項。");
-        item = { id, name: rec.name, category: rec.category, flags: [] };
+        item = { id: key, name: rec.name, category: rec.category, flags: [] };
         slug = cats[rec.category];
         active = false;
       } catch (e) {
@@ -112,7 +115,7 @@
     } catch (e) {
       return App.showError("讀取價格紀錄失敗：" + e.message);
     }
-    const series = PT.seriesFor(rows, id);
+    const series = PT.seriesFor(rows, key);
     if (!series.length) return App.showError("這個品項還沒有價格紀錄。");
 
     const nowMs = Date.now();
@@ -128,7 +131,7 @@
     $("minAt").textContent = PT.fmtDate(st.minAt);
     $("max").textContent = PT.fmtPrice(st.max);
     $("maxAt").textContent = PT.fmtDate(st.maxAt);
-    if (st.change.partial) $("chgLabel").textContent = "上架以來漲跌";
+    if (st.change.partial) $("chgLabel").textContent = "記錄以來漲跌";
     $("chg").textContent = PT.fmtPct(st.change.pct);
     $("chg").className = "v " + (st.change.pct > 0 ? "up" : st.change.pct < 0 ? "down" : "");
     $("chgSub").textContent = PT.fmtPrice(st.change.from) + " → " + PT.fmtPrice(st.change.to);
@@ -139,13 +142,13 @@
     const pts = series.map((p, i) => ({ t: p.t, value: p.price,
       suspect: suspectLast && i === series.length - 1 }));
     const standing = PT.priceStanding(pts, st.current, { now: nowMs });
-    const lab = PT.standingLabel(standing);
+    const lab = PT.standingLabel(standing, "NT$", nowMs);
     if (lab) {
       $("standing").replaceChildren(standingBadge(lab));
-      $("standingDetail").textContent = lab.detail;
+      $("standingDetail").textContent = lab.facts;
       $("standingDetail").hidden = false;
     }
-    $("since").textContent = "歷史從 " + PT.fmtYMD(series[0].t) + " 開始記錄。";
+    $("since").textContent = "從 " + PT.fmtDate(series[0].t) + " 開始記錄。";
 
     drawChart(series, st, nowMs, standing);
     fillHistory(series);

@@ -25,13 +25,26 @@ python scripts/make_fixture.py page.html tests/fixtures/coolpc_trimmed.html  # �
 ## 網站
 
 `site/` 是純靜態網頁（無 build），`.github/workflows/pages.yml` 會把 `site/` 和 `data/` 一起部署到 GitHub Pages，
-每次 `scrape` 成功後也會重新部署。本機預覽：
+每次 `scrape` 成功後也會重新部署；部署時另外寫一個 `data/checked.json`（最近一次成功檢查的時間，不進 repo）。
+只推 `data/` 的 commit 不會觸發部署，要手動跑「Actions → pages → Run workflow」。本機預覽：
 
 ```sh
 mkdir -p /tmp/www && cp -R site/. /tmp/www/ && cp -R data /tmp/www/data && python -m http.server -d /tmp/www 8000
 ```
 
 > GitHub Pages 在免費方案需要 repo 是 public；第一次使用要到 Settings → Pages 把 Source 設成「GitHub Actions」。
+
+### 價位標籤
+
+拿現價跟同一件商品自己的歷史比，用時間加權（撐 3 週的價格比撐 1 天的重要）。門檻在 `site/lib.js` 的 `PT.STANDING`：
+
+| 標籤 | 條件 |
+|---|---|
+| 才記錄 N 天 | 記錄未滿 14 天，不判斷 |
+| 持平 | 最高與最低差不到 2% |
+| 接近最低 | 在最低價 1% 以內 |
+| 偏貴 | 比現在貴的時間＋一半的同價時間 ≤ 25% |
+| 平常價 | 其他，包括特價結束後恢復原價 |
 
 ## 降價通知
 
