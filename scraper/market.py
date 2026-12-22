@@ -6,17 +6,19 @@ Usage (after ``python -m scraper.update``):
 
 A. Matched-model chain index, one per category. For every fetch, take the
    items that were listed both last time and this time (same id), compute
-   p_t / p_{t-1}, take the median, and multiply it onto the previous value.
-   The first fetch a category is seen is 100. Items flagged ``suspect`` are
-   left out. With fewer than 5 matched items the period has no value (the
-   index carries over unchanged to the next period).
+   p_t / p_{t-1}, take the GEOMETRIC MEAN, and multiply it onto the previous
+   value (a chained Jevons index, the usual choice for the lowest level of a
+   consumer price index). The first fetch a category is seen is 100. With fewer
+   than 5 matched items the period has no value (the index carries over
+   unchanged to the next period).
 
-B. Unit prices for categories whose spec can be parsed:
-   DRAM (desktop DDR5/DDR4, NT$/GB median, and the 16G×2 kit median),
-   SSD (NVMe/SATA NT$/GB median, and the 1TB/2TB median), HDD (NT$/TB median),
-   GPU (median per chip family, e.g. "RTX 4060 Ti 8G"),
-   CPU (lowest price per model; boxed/tray/MPK listings count as one model).
-   Bundle-only prices (搭機價, 組裝價, 任搭 ...) and suspect items are left out.
+   Not the median: coolpc reprices a few items at a time, so in any one period
+   most ratios are exactly 1 and a chained median can never leave 100, even when
+   every item ends up 30% dearer (versions before 0.10.0 had that bug).
+
+   A price flagged ``suspect`` is left out of its own period and compared again
+   next time against the last good price: a typo that is corrected leaves no
+   trace, a real jump that stays counts one fetch later.
 
    Alongside, each chain row counts what moved since the previous fetch:
    ``up``/``down`` = matched items that got dearer/cheaper (unchanged ones are
@@ -24,13 +26,31 @@ B. Unit prices for categories whose spec can be parsed:
    items listed for the first time / no longer listed. The very first fetch has
    no previous one, so these are empty there.
 
+B. Unit prices for categories whose spec can be parsed:
+   DRAM (desktop DDR5/DDR4, NT$/GB median, and the 16G×2 kit median),
+   SSD (NVMe/SATA NT$/GB median, and the 1TB/2TB median), HDD (NT$/TB median),
+   GPU (median per chip family, e.g. "RTX 4060 Ti 8G"),
+   CPU (lowest price per model; boxed/tray/MPK listings count as one model).
+   Suspect items are left out. Prices that need another purchase (任搭價, 限搭機 ...)
+   are only used when a series has nothing else, and then ``kind`` says so: the
+   product is on sale, so the series must not look delisted.
+   ``idx`` is the same chained geometric mean as in A over the listings of the
+   series. Use it for "how much did this change": the median also moves when a
+   dearer or cheaper card is merely added or delisted.
+
+C. Movers: every listed item whose price differs from 7 days ago.
+
 Files under data/index/:
     chain.csv    ts,category,matched,ratio,index,up,down,added,removed
-                 one row per category per fetch; rows written before v0.9.0 have
-                 only the first five columns (read by header, never by position)
-    unit.csv     ts,series,value,n                 change-only (value or n changed)
+                 one row per category per fetch
+    unit.csv     ts,series,value,n,kind,bundle_min,bundle_kind,idx
+                 change-only (any column changed). kind: label when the value is a
+                 bundle price; bundle_min/bundle_kind: cheapest bundle listing next
+                 to normal ones (NT$ series only)
     series.json  {series: {label, group, unit, stat}}
+    movers.json  {as_of, days, categories, items: [{id, name, category, kind, from, to, pct, at}]}
     state.json   last processed fetch: prices, chain values, unit values
+Older files have fewer columns: read them by header, never by position.
 
 Exit codes: 0 ok, 1 no data.
 """
@@ -38,20 +58,26 @@ Exit codes: 0 ok, 1 no data.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import math
 import re
 import statistics
 import sys
+from collections import Counter
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from scraper import specs
+from scraper.match import bundle_label
 from scraper.update import SUSPECT, _atomic_write, _dump_json, _gh_output
 
 BASE = 100.0
 MIN_MATCHED = 5
 CHAIN_HEADER = ["ts", "category", "matched", "ratio", "index", "up", "down", "added", "removed"]
-UNIT_HEADER = ["ts", "series", "value", "n"]
+UNIT_HEADER = ["ts", "series", "value", "n", "kind", "bundle_min", "bundle_kind", "idx"]
+MOVER_DAYS = 7
 
 # which coolpc category feeds which unit group (matched on the category name)
 UNIT_CATEGORIES = {
@@ -79,6 +105,10 @@ def unit_group(category: str) -> str | None:
 
 def _usable(it: dict) -> bool:
     return bool(it.get("price")) and it["price"] > 0 and SUSPECT not in (it.get("flags") or [])
+
+
+def geomean(ratios: list[float]) -> float:
+    return math.exp(sum(map(math.log, ratios)) / len(ratios))
 
 
 # ---------------------------------------------------------------- A. chain index
@@ -182,9 +212,9 @@ def chain_step(ts: str, prev: dict | None, items: list[dict], slugs: list[str],
         if len(rs) < MIN_MATCHED:
             rows.append(ChainRow(ts, slug, len(rs), None, None, mv))
             continue
-        med = statistics.median(rs)
-        values[slug] = prev_chain[slug] * med
-        rows.append(ChainRow(ts, slug, len(rs), med, values[slug], mv))
+        ratio = geomean(rs)
+        values[slug] = prev_chain[slug] * ratio
+        rows.append(ChainRow(ts, slug, len(rs), ratio, values[slug], mv))
     return rows, values
 
 
@@ -197,13 +227,40 @@ class Series:
     group: str
     unit: str
     stat: str  # "median" | "min"
-    samples: list[float] = field(default_factory=list)
+    # (item id, value, bundle label or None) of every usable listing
+    listings: list[tuple[str, float, str | None]] = field(default_factory=list)
+
+    @property
+    def used(self) -> list[tuple[str, float, str | None]]:
+        """Normal listings; the bundle-priced ones only when there is nothing else."""
+        return [x for x in self.listings if x[2] is None] or self.listings
+
+    @property
+    def samples(self) -> list[float]:
+        return [v for _, v, _ in self.used]
 
     def value(self) -> float | None:
-        if not self.samples:
+        if not self.listings:
             return None
         v = min(self.samples) if self.stat == "min" else statistics.median(self.samples)
         return round(v, 2)
+
+    def kind(self) -> str:
+        """"" or the label of the bundle price the value stands for."""
+        used = self.used
+        if not used or used[0][2] is None:
+            return ""
+        if self.stat == "min":
+            return min(used, key=lambda x: x[1])[2]
+        return Counter(x[2] for x in used).most_common(1)[0][0]
+
+    def bundle_offer(self) -> tuple[float | None, str]:
+        """Cheapest bundle listing next to normal ones: (price, label)."""
+        offers = [x for x in self.listings if x[2] is not None]
+        if self.unit != "NT$" or self.kind() or not offers:
+            return None, ""
+        _, price, label = min(offers, key=lambda x: x[1])
+        return price, label
 
 
 def series_slug(text: str) -> str:
@@ -215,11 +272,12 @@ def unit_series(items: list[dict]) -> dict[str, Series]:
 
     def add(sid, label, group, unit, stat, v):
         s = out.get(sid) or out.setdefault(sid, Series(sid, label, group, unit, stat))
-        s.samples.append(v)
+        s.listings.append((it["id"], v, bundle))
 
     for it in items:
-        if not _usable(it) or specs.is_bundle_price(it["name"]):
+        if not _usable(it):
             continue
+        bundle = bundle_label(it["name"])
         group = unit_group(it.get("category", ""))
         name, grp, price = it["name"], it.get("group", ""), it["price"]
         if group == "dram":
@@ -257,6 +315,9 @@ def unit_series(items: list[dict]) -> dict[str, Series]:
 
 
 # ---------------------------------------------------------------- I/O
+
+GONE = ["", "0", "", "", "", ""]  # the unit.csv cells of a series with no listing left
+
 
 def _fmt(v: float | None) -> str:
     if v is None:
@@ -318,19 +379,33 @@ def compute(latest: dict, prev_state: dict | None, catalog: dict | None = None,
     rows, chain_values = chain_step(ts, prev_state, items, [c["slug"] for c in cats], slug_of,
                                     prev_slug_of_id)
 
-    series = unit_series(items)
+    # a suspect price is not a base to compare with: keep the last good one
+    prev_prices = (prev_state or {}).get("prices") or {}
+    prices = {it["id"]: (prev_prices.get(it["id"], it["price"]) if SUSPECT in (it.get("flags") or [])
+                         else it["price"])
+              for it in sorted(items, key=lambda x: x["id"]) if it.get("price")}
+
+    price_now = {it["id"]: it["price"] for it in items}
     prev_unit = (prev_state or {}).get("unit") or {}
-    unit_now = {sid: [s.value(), len(s.samples)] for sid, s in sorted(series.items())}
-    lines = []
-    for sid, (v, n) in unit_now.items():
-        if prev_unit.get(sid) != [v, n]:
-            lines.append(f"{ts},{sid},{_fmt(v)},{n}")
-    for sid in sorted(set(prev_unit) - set(unit_now)):
-        if prev_unit[sid][1]:  # tell the page the series has no data any more (once)
-            lines.append(f"{ts},{sid},,0")
-    unit_state = dict(unit_now)
-    for sid in set(prev_unit) - set(unit_now):
-        unit_state[sid] = [None, 0]
+    prev_idx = (prev_state or {}).get("unit_idx") or {}
+    unit_idx = dict(prev_idx)
+    lines, unit_state = [], {}
+    series = unit_series(items)
+    for sid, s in sorted(series.items()):
+        ratios = [price_now[iid] / prev_prices[iid] for iid, _, _ in s.listings if prev_prices.get(iid)]
+        # a series starts at 100 when it is first seen, whatever its listings did before
+        unit_idx[sid] = round(prev_idx[sid] * geomean(ratios), 6) if sid in prev_idx and ratios \
+            else prev_idx.get(sid, BASE)
+        offer, offer_kind = s.bundle_offer()
+        cells = [_fmt(s.value()), str(len(s.samples)), s.kind(), _fmt(offer), offer_kind,
+                 f"{unit_idx[sid]:.2f}"]
+        unit_state[sid] = cells
+        if prev_unit.get(sid) != cells:
+            lines.append(",".join([ts, sid, *cells]))
+    for sid in sorted(set(prev_unit) - set(series)):
+        unit_state[sid] = GONE
+        if prev_unit[sid] != GONE:  # tell the page the series has no data any more (once)
+            lines.append(",".join([ts, sid, *GONE]))
 
     meta = {sid: {"label": s.label, "group": s.group, "unit": s.unit, "stat": s.stat}
             for sid, s in sorted(series.items())}
@@ -338,25 +413,53 @@ def compute(latest: dict, prev_state: dict | None, catalog: dict | None = None,
         "fetched_at": ts,
         "chain": {k: round(v, 6) for k, v in sorted(chain_values.items())},
         "unit": dict(sorted(unit_state.items())),
-        "prices": {it["id"]: it["price"] for it in sorted(items, key=lambda x: x["id"])
-                   if it.get("price")},
+        "unit_idx": dict(sorted(unit_idx.items())),
+        "prices": prices,
     }
     return Result(rows, lines, meta, state, True)
 
 
-# GPU series written before v0.9.0 for listings without VRAM ("gpu-rtx-5060").
-# Those listings now join the chip's only VRAM size ("gpu-rtx-5060-8g") or are
-# left out (chips with several sizes), so these ids get no new data.
-_GPU_NO_VRAM_RE = re.compile(r"^gpu-(?!.*-\d+g$)")
+# ---------------------------------------------------------------- C. movers
+
+def read_prices(prices_dir: Path) -> dict[str, list[tuple[datetime, int]]]:
+    """id -> [(time, price)], oldest first, from every prices/*.csv."""
+    out: dict[str, list[tuple[datetime, int]]] = {}
+    for path in sorted(prices_dir.glob("*.csv")):
+        with path.open(encoding="utf-8", newline="") as f:
+            for r in csv.DictReader(f):
+                out.setdefault(r["id"], []).append((datetime.fromisoformat(r["ts"]), int(r["price"])))
+    for rows in out.values():
+        rows.sort(key=lambda x: x[0])
+    return out
 
 
-def retire_series(meta: dict) -> dict:
-    """Mark series that can no longer get data as ``retired`` (the page hides them;
-    their history stays in unit.csv)."""
-    for sid, m in meta.items():
-        if _GPU_NO_VRAM_RE.match(sid) and not m.get("retired"):
-            meta[sid] = {**m, "retired": True}
-    return meta
+def movers(latest: dict, history: dict[str, list[tuple[datetime, int]]], days: int = MOVER_DAYS) -> dict:
+    """Listed items whose price is not what it was ``days`` ago, largest drop first.
+
+    Items first seen within the window are compared with their first price.
+    """
+    ts = latest["fetched_at"]
+    start = datetime.fromisoformat(ts) - timedelta(days=days)
+    cats = latest.get("categories") or []
+    slug_of = {c["name"]: c["slug"] for c in cats}
+    out = []
+    for it in latest["items"]:
+        rows = history.get(it["id"])
+        if not rows or not _usable(it):
+            continue
+        before = [p for t, p in rows if t <= start]
+        base = before[-1] if before else rows[0][1]
+        if base == it["price"] or base <= 0:
+            continue
+        out.append({
+            "id": it["id"], "name": it["name"], "category": slug_of.get(it["category"], ""),
+            "kind": bundle_label(it["name"]) or "", "from": base, "to": it["price"],
+            "pct": round(it["price"] / base - 1, 4), "at": rows[-1][0].isoformat(timespec="seconds"),
+        })
+    out.sort(key=lambda x: (x["pct"], x["id"]))
+    return {"as_of": ts, "days": days,
+            "categories": [{"name": c["name"], "slug": c["slug"], "count": c.get("count")} for c in cats],
+            "items": out}
 
 
 def run(data_dir: Path, dry_run: bool = False) -> Result:
@@ -379,7 +482,7 @@ def run(data_dir: Path, dry_run: bool = False) -> Result:
     print(f"同款指數 {len(res.chain_rows)} 個分類（{len(have)} 個有足夠同款），單位化行情變動 {len(res.unit_lines)} 筆")
     for r in res.chain_rows:
         if r.ratio is not None:
-            print(f"  {r.category}: {r.index:.2f}（同款 {r.matched}，中位比 {r.ratio:.4f}）")
+            print(f"  {r.category}: {r.index:.2f}（同款 {r.matched}，平均比 {r.ratio:.4f}）")
     mv = [r.moves for r in res.chain_rows if r.moves is not None]
     if mv:
         up, down = sum(m.up for m in mv), sum(m.down for m in mv)
@@ -394,9 +497,10 @@ def run(data_dir: Path, dry_run: bool = False) -> Result:
         _append_csv(out / "unit.csv", UNIT_HEADER, res.unit_lines)
     meta_path = out / "series.json"
     old_meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
-    merged = retire_series(dict(sorted({**old_meta, **res.series_meta}.items())))
+    merged = dict(sorted({**old_meta, **res.series_meta}.items()))
     if merged != old_meta:
         _atomic_write(meta_path, _dump_json(merged))
+    _atomic_write(out / "movers.json", _dump_json(movers(latest, read_prices(data_dir / "prices"))))
     # state.json last: a crash before this point redoes the period next run (rows are replaced)
     _atomic_write(state_path, json.dumps(res.state, ensure_ascii=False, separators=(",", ":")) + "\n")
     return res

@@ -10,11 +10,7 @@ from __future__ import annotations
 
 import re
 
-from scraper.match import BUNDLE_RE, is_bundle_price, nfkc  # noqa: F401  (re-exported)
-
-# Prices that only apply when buying something else with it (bundle / build
-# prices) are lower than the shelf price, so unit series skip them. The pattern
-# lives in scraper.match.BUNDLE_RE (one source for the watchlist, builds and here).
+from scraper.match import nfkc
 
 
 # ---------------------------------------------------------------- DRAM

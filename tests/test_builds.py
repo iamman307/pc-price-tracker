@@ -145,12 +145,80 @@ def test_quote_incomplete_has_no_diff_even_if_total_is_lower():
     assert builds.summary(builds.quote(b, [])) == "已找到 0/3 項，合計 $0（缺：CPU、顯示卡、電源）"
 
 
-def test_builds_rules_skip_bundle_prices_unless_asked(items):
-    b = builds.Build(id="t", name="t", parts=[
-        builds.Part(part="CPU", label="R5 5600X", rule=builds.Rule.from_dict({"match": "R5 5600X"}))])
-    assert builds.quote(b, items)["total"] == 4890          # 3990 ~搭機價~ skipped
-    b.parts[0].rule = builds.Rule.from_dict({"match": "R5 5600X", "include_bundle": True})
-    assert builds.quote(b, items)["total"] == 3990
+def _item(i, name, price, category="c", **kw):
+    return {"id": i, "name": name, "category": category, "group": "", "price": price, **kw}
+
+
+def test_build_parts_count_bundle_prices_by_default(tmp_path, items):
+    """12/16: 9600X became 任搭價 and the page said it was no longer sold."""
+    p = tmp_path / "b.yml"
+    p.write_text("- id: t\n  name: t\n  parts:\n"
+                 "    - {part: CPU, label: R5 5600X, match: R5 5600X}\n"
+                 "    - {part: CPU2, label: R5 5600X, match: R5 5600X, include_bundle: false}\n", encoding="utf-8")
+    q = builds.quote(builds.load_builds(p)[0], items)
+    assert [(x["subtotal"], x["item"]["kind"]) for x in q["parts"]] == [(3990, "搭機價"), (4890, "")]
+
+
+def _build_with_fallback():
+    return builds.Build(id="t", name="t", purchase_total=20000, parts=[
+        builds.Part(part="CPU", label="CPU", rule=builds.Rule.from_dict({"match": "cpu"})),
+        builds.Part(part="顯示卡", label="RTX 4060 Ti", rule=builds.Rule.from_dict({"match": "4060"}),
+                    fallback=builds.Fallback("RTX 5060 Ti 最低價", builds.Rule.from_dict({"match": "5060"}))),
+    ])
+
+
+def test_fallback_is_used_only_when_the_part_is_gone():
+    b = _build_with_fallback()
+    its = [_item("a", "CPU A", 8000, our_prev_price=9000, changed_at=NOW), _item("b", "RTX 4060 Ti", 15000),
+           _item("c", "RTX 5060 Ti X", 19000), _item("d", "RTX 5060 Ti Y", 18000)]
+    q = builds.quote(b, its)
+    assert (q["total"], q["substitutes"], q["complete"]) == (23000, 0, True)
+    assert q["parts"][0]["item"]["prev"] == 9000 and q["parts"][0]["item"]["at"] == NOW
+
+    q = builds.quote(b, [i for i in its if i["id"] != "b"], q, NOW)
+    gpu = q["parts"][1]
+    assert (gpu["found"], gpu["substitute"], gpu["substitute_label"], gpu["item"]["id"]) == (
+        True, True, "RTX 5060 Ti 最低價", "d")
+    assert gpu["last"] == {"name": "RTX 4060 Ti", "price": 15000, "at": NOW}
+    # complete, so it can be compared, but the summary says what was replaced
+    assert (q["total"], q["substitutes"], q["complete"], q["diff"], q["missing"]) == (26000, 1, True, 6000, [])
+    assert builds.summary(q) == "$26,000，比當初 +6,000（+30.0%），含 1 項替代品（顯示卡）"
+
+    # still gone next time: the last known price is carried over, not replaced by the substitute's
+    later = builds.quote(b, [its[0]], q, "2026-12-13T10:00:00+08:00")
+    assert later["parts"][1]["found"] is False and later["parts"][1]["last"]["at"] == NOW
+    assert (later["complete"], later["missing"], later["diff"]) == (False, ["顯示卡"], None)
+
+
+def test_bad_fallback_is_reported(tmp_path):
+    p = tmp_path / "b.yml"
+    for fb, msg in (("{match: x}", "fallback.*label"), ("{label: x}", "fallback.*擇一")):
+        p.write_text(f"- id: a\n  name: x\n  parts: [{{part: a, label: b, match: c, fallback: {fb}}}]\n",
+                     encoding="utf-8")
+        with pytest.raises(builds.ConfigError, match=msg):
+            builds.load_builds(p)
+
+
+@pytest.mark.parametrize("name, ok", [
+    ("｛INNO3D RTX5060Ti 8GB TWIN X2｝2572MHz/25cm/註四年/雙風扇", True),
+    ("｛華碩 DUAL-RTX5060TI-O8G｝2565MHz", True),
+    ("｛微星 RTX5060Ti 16G VENTUS 2X OC｝2572MHz", False),
+    ("｛技嘉 RTX5060 WINDFORCE OC 8G｝2512MHz", False),
+    ("｛技嘉 AORUS RTX5060Ti AI BOX｝2572MHz/外接式顯示卡/Thunderbolt 5隨插即用", False),
+])
+def test_default_gpu_fallback_rule(my_build, name, ok):
+    assert part(my_build, "顯示卡").fallback.rule.matches(_item("x", name, 1, "顯示卡VGA")) is ok
+
+
+def test_closest_prefers_same_family_and_price():
+    """9600X missing used to suggest a NT$143,250 Threadripper."""
+    pool = [_item("tr", "｛AMD Ryzen TR PRO 9975WX｝代理盒裝【32核/64緒】4.0G(↑5.4G)350W/128M/4nm", 143250),
+            _item("r5", "｛AMD R5 8600G盒｝代理盒裝【6核/12緒】4.3G(↑5.0G)65W /帶內顯", 6550),
+            _item("r5b", "｛AMD R5 3400G｝代理盒裝【4核/8緒】3.7G(↑4.2G)65W/12nm/帶內顯", 2090),
+            _item("i5", "｛Intel i5-14400｝【10核/16緒】2.5GHz(↑4.7G) /20M", 5990)]
+    got = [i["id"] for i in builds.closest("AMD Ryzen 5 9600X", builds.Rule.from_dict({"match": "x"}), pool,
+                                           ref_price=7250)]
+    assert got == ["r5", "r5b", "i5"]
 
 
 # -- history ------------------------------------------------------------------
@@ -164,7 +232,7 @@ def test_history_one_row_per_build_per_day():
     h = builds.update_history(h, "2026-12-12", q)   # next day: appended
     rows = list(csv.DictReader(io.StringIO(h)))
     assert [(r["date"], r["total"]) for r in rows] == [("2026-12-11", "90"), ("2026-12-12", "80")]
-    assert h.splitlines()[0] == "date,build,total,parts_found,parts_total,complete"
+    assert h.splitlines()[0] == "date,build,total,parts_found,parts_total,complete,substitutes"
     assert {r["complete"] for r in rows} == {"true"}
 
 
@@ -175,8 +243,8 @@ def test_history_marks_incomplete_days_and_migrates_old_rows():
     q = [{"id": "my-2025", "total": 35000, "parts_found": 7, "parts_total": 8}]
     h = builds.update_history(old, "2026-12-11", q)
     rows = list(csv.DictReader(io.StringIO(h)))
-    assert [(r["date"], r["complete"]) for r in rows] == [
-        ("2026-12-09", "true"), ("2026-12-10", "false"), ("2026-12-11", "false")]
+    assert [(r["date"], r["complete"], r["substitutes"]) for r in rows] == [
+        ("2026-12-09", "true", "0"), ("2026-12-10", "false", "0"), ("2026-12-11", "false", "0")]
 
 
 def test_run_writes_files_and_reports_change(tmp_path, items, monkeypatch):

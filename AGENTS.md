@@ -21,6 +21,8 @@ and a DRAM/SSD index. See `docs/PLAN.md` for the full spec.
 
 ## Data safety
 - Never overwrite `data/` when a run looks broken (item count or category count drops >20% vs. previous).
+- Item ids are kept across edited names by `data/aliases.json` (`scraper/link.py`). A wrong link mixes two
+  products in one chart and cannot be seen later: any change to the rules needs real before/after names as tests.
 - Changing `id_key` / `make_id` changes every item id: ship a migration script that maps old ids to new ids
   (prices/*.csv, items.json, latest.json) in the same PR, or the whole price history breaks. The id guard (>20% of ids gone) will otherwise refuse the run.
   Fail the workflow and open/update an issue labelled `scraper-broken` instead.

@@ -53,9 +53,10 @@ def test_missing_group_is_empty_string():
 # -- bundle-only prices (review on #4) ------------------------------------------
 # Names copied from tests/fixtures/coolpc_trimmed.html (live page, 2026-12).
 
+import json  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-from scraper.match import is_bundle_price  # noqa: E402
+from scraper.match import bundle_label, is_bundle_price  # noqa: E402
 from scraper.sources import coolpc  # noqa: E402
 
 FIXTURE = Path(__file__).parent / "fixtures" / "coolpc_trimmed.html"
@@ -132,8 +133,25 @@ def test_include_bundle_validation_and_key():
     assert Rule.from_dict({"match": "x", "include_bundle": False}).key == "match:x"
 
 
-def test_bundle_pattern_has_one_source():
-    from scraper import match, specs
-    assert specs.BUNDLE_RE is match.BUNDLE_RE
-    assert specs.is_bundle_price is match.is_bundle_price
-    assert not hasattr(specs, "_BUNDLE_RE")
+LABELS = json.loads((Path(__file__).parent / "fixtures" / "bundle_labels.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", LABELS, ids=lambda c: f"{c['label']}-{c['name'][:12]}")
+def test_bundle_labels(case):
+    """The same file is checked against PT.bundleLabel in tests/js."""
+    assert bundle_label(case["name"]) == case["label"]
+    assert is_bundle_price(case["name"]) is (case["label"] is not None)
+
+
+def test_extra_discount_notice_is_a_normal_price():
+    # 14 cards and 6 boards were left out of the medians because of these words
+    assert not is_bundle_price("｛技嘉 RTX5060 OC Low Profile 8G｝2512MHz *任搭優惠中")
+    assert not is_bundle_price("｛微星 MPG X870I EDGE TI EVO WIFI｝*任搭到12/27止")
+    assert is_bundle_price("限搭機｛技嘉 RTX5080 16G｝*任搭優惠中")  # the other words still count
+
+
+def test_bundle_default_can_be_set_by_the_caller():
+    d = {"match": "x"}
+    assert Rule.from_dict(d).include_bundle is False
+    assert Rule.from_dict(d, bundle_default=True).include_bundle is True
+    assert Rule.from_dict({**d, "include_bundle": False}, bundle_default=True).include_bundle is False
